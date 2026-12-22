@@ -78,6 +78,19 @@ class Loop(Base):
         self.assertEqual(r["reason"], "It sells software to businesses, is working towards SOC 2 / ISO 27001, "
                                       "has a security page, sells to large companies.")
 
+    def test_every_step_is_told_as_it_happens(self):
+        said = []
+        pipeline = self.pipeline(FakeHunter([person("sec@fitco.com", "Head of Security", 83)]))
+        pipeline.run(["fitco.com"], progress=lambda event=None, **kw: event and said.append(event))
+        steps = [e["step"] for e in said]
+        self.assertEqual(steps[:3], ["news", "start", "page"])
+        self.assertEqual(steps[-3:], ["decision", "hunter", "contact"])
+        proof = [e for e in said if e["step"] == "proof" and not e.get("quiet")]
+        self.assertTrue(proof and all(e["quote"] and e["url"] for e in proof))
+        self.assertEqual(sum(e["points"] for e in proof if not e["bad"]), [e for e in said if e["step"] == "score"][-1]["score"])
+        self.assertIn("sec@fitco.com", said[-1]["text"])
+        self.assertTrue(all(e["company"] == "Fitco" for e in said[1:]))
+
     def test_javascript_only_site_is_flagged(self):
         r = self.pipeline().check("jsonly.com")
         self.assertEqual((r["status"], r["reason"]), ("check", qualify.TOO_LITTLE_TEXT))

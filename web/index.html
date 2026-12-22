@@ -47,7 +47,7 @@ main.wrap{position:relative;margin-top:-58px;padding-bottom:72px}
 .panel{padding:24px;margin-bottom:16px;scroll-margin-top:90px}
 .panel label{font-weight:600}
 textarea{display:block;width:100%;min-height:116px;margin:10px 0 16px;padding:12px 16px;border:1px solid #cdc7c9;border-radius:12px;background:#f8fbff;resize:vertical}
-.actions{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center}.actions .close{margin-left:auto}
+.actions{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center}.plain-wrap{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}.plain-wrap select{margin:0 4px;padding:2px 6px;border-radius:8px;border:1px solid #cdc7c9;background:#fff}.actions .close{margin-left:auto}
 .message{margin-top:14px}.bad{color:#b3261e}
 .progress{padding:16px 24px;margin-bottom:16px}
 .track{height:5px;border-radius:3px;background:var(--sky);margin-top:10px;overflow:hidden}
@@ -118,6 +118,27 @@ body:not([data-view=companies]) main.wrap{margin-top:0}body:not([data-view=compa
 .sum{max-width:760px}.sum td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line)}.sum td:first-child{width:64px}.sum td:last-child{white-space:nowrap;text-align:right}.more .sum td{background:none}
 .score{display:block;margin-top:5px;font-size:13.5px;color:var(--soft)}
 .live{display:flex;align-items:center;gap:9px;margin:14px 0 0;font-size:14.5px;color:var(--soft)}.live i{width:9px;height:9px;flex:none;border-radius:50%;background:var(--green)}.live.off i{background:var(--amber)}
+.liverun{padding:24px;margin-bottom:16px;scroll-margin-top:90px}
+.lr-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}.lr-head h2{margin-right:auto}
+.lr-now{color:var(--soft);font-size:15px}.lr-now b{color:var(--ink);font-weight:600}
+.lr-count{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:16px 0 4px;padding:0;list-style:none}
+.lr-count li{padding:10px 14px;border:1px solid var(--line);border-radius:12px;font-size:13.5px;color:var(--soft)}
+.lr-count b{display:block;font-size:26px;font-weight:500;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
+.lr-feed{max-height:560px;overflow:auto;margin-top:14px;padding-right:6px}
+.lr-note{margin:6px 0;font-size:14.5px;color:var(--soft)}
+.lr-co{margin:14px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#fcfbfa}
+.lr-co.on{border-color:var(--mulberry);box-shadow:0 0 0 1px var(--mulberry)}
+.lr-co h3{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;font-size:16px;font-weight:600}
+.lr-co h3 small{font-weight:400;color:var(--soft);font-size:14px}
+.lr-co ul{margin:0;padding:0;list-style:none}
+.lr-co li{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:4px 0;font-size:14.5px;line-height:1.45}
+.lr-co li>span:first-child{font-size:12.5px;font-weight:600;color:var(--soft);padding-top:2px}
+.lr-co li.proof>span:first-child{color:var(--green)}.lr-co li.bad>span:first-child{color:#b3261e}
+.lr-co li.contact>span:first-child,.lr-co li.draft>span:first-child{color:var(--mulberry)}
+.lr-co .q{display:block;color:var(--soft);font-size:13.5px;margin-top:2px}
+.lr-co .meter{width:180px;display:inline-block;vertical-align:middle;margin:0 8px 0 0}
+.lr-co li.quiet{color:var(--soft)}
+@media(prefers-reduced-motion:no-preference){.lr-co li.fresh{animation:lrin .35s ease-out}@keyframes lrin{from{opacity:0;transform:translateY(4px)}}}
 .stages{list-style:none;display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:0 0 16px;padding:18px 16px}
 .stages li{position:relative;text-align:center;font-size:13.5px;line-height:1.3;color:var(--soft)}
 .stages i{position:relative;z-index:1;display:grid;place-items:center;width:28px;height:28px;margin:0 auto 6px;border-radius:50%;border:2px solid #cdc7c9;background:#fff;font-style:normal;font-size:13px;font-weight:600}
@@ -160,6 +181,7 @@ details.chart summary{cursor:pointer;font-size:20px;font-weight:500;letter-spaci
   .lead{display:grid;grid-template-columns:1fr auto;gap:8px 12px;padding:16px 18px;border-bottom:1px solid var(--line)}
   .lead td{padding:0;border:0;width:auto}.lead .c-email,.lead .c-why{grid-column:1/-1}.lead .date{display:none}
   .lead.blank .c-email{display:none}
+.lr-count{grid-template-columns:repeat(3,1fr)}.lr-co li{grid-template-columns:1fr;gap:0}
   .desk{grid-template-columns:minmax(0,1fr)}.desk>.card,.chart{padding:18px}#mail,#agent{margin-top:48px}.facts{grid-template-columns:minmax(0,1fr)}.row{flex-wrap:wrap}.stages{grid-template-columns:1fr;gap:8px}.stages li{display:flex;align-items:center;gap:10px;text-align:left}.stages i{margin:0;flex:none}.stages li+li::before{display:none}
   .drafts table{display:table}.drafts tbody{display:table-row-group}.drafts .wide{display:none}.drafts td,.drafts th{padding:10px 6px}
   .more,.more td{display:block}.more dl{grid-template-columns:1fr;gap:2px}.more dd{margin-bottom:12px}
@@ -188,14 +210,18 @@ details.chart summary{cursor:pointer;font-size:20px;font-weight:500;letter-spaci
     <textarea id="sites" placeholder="acme.com" spellcheck="false"></textarea>
     <div class="actions">
       <button class="primary" id="check">Check these websites</button>
-      <button class="plain" id="news">or use this week's funding news</button>
+      <span class="plain-wrap">or <button class="plain" id="news">find companies in this week's funding news</button>
+        <label class="small soft" style="font-weight:400">checking <select id="howmany" aria-label="How many companies to check"><option>3</option><option selected>5</option><option>10</option></select> companies</label></span>
       <button class="secondary close" id="close">Close</button>
     </div>
     <p class="message bad" id="problem" role="alert" hidden></p>
   </section>
 
-  <section class="card progress v1" id="progress" hidden>
-    <p id="now" role="status"></p><div class="track" id="track"><i id="fill"></i></div>
+  <section class="card liverun v1" id="liverun" hidden aria-labelledby="lrtitle">
+    <div class="lr-head"><h2 id="lrtitle">Watch the agent work</h2><p class="lr-now" id="now" role="status"></p></div>
+    <div class="track" id="track"><i id="fill"></i></div>
+    <ul class="lr-count" id="lrcount"></ul>
+    <div class="lr-feed" id="lrfeed"></div>
   </section>
 
   <section class="tiles v1" id="tiles" aria-label="Filter companies"></section>
@@ -385,17 +411,19 @@ const problem = text => { $('problem').textContent = text; $('problem').hidden =
 $('open').addEventListener('click', () => panel($('panel').hidden));
 $('close').addEventListener('click', () => panel(false));
 $('check').addEventListener('click', () => start({sites: $('sites').value.split(/[\s,]+/).filter(Boolean), news: false}));
-$('news').addEventListener('click', () => start({sites: [], news: true}));
+$('news').addEventListener('click', () => start({sites: [], news: true, limit: +$('howmany').value}));
 
 async function start(body) {
   problem('');
   try {
-    const r = await fetch('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...body, limit: 10, ai: true})});
+    const r = await fetch('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({limit: 10, ...body, ai: true})});
     if (!r.ok) return problem((await r.json()).error);
     $('sites').value = '';
     panel(false);
-    shown = -1;
+    shown = -1; seenEvents = -1;
     poll();
+    $('liverun').hidden = false;
+    $('liverun').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'});
   } catch { problem('The dashboard is not running. Start it again, then retry.'); }
 }
 
@@ -419,6 +447,48 @@ function counts() {
 
 async function load() { leads = await (await fetch('/api/leads')).json(); draw(); drawCompanies(); counts(); }
 
+// ---------------------------------------------------------------- the live run
+let seenEvents = -1, followFeed = true;
+const STEP = {page: 'Reads', proof: 'Proof', score: 'Score', decision: 'Decision', hunter: 'Hunter.io', contact: 'Contact', draft: 'Email', start: 'Starts', found: 'Found'};
+function drawRun(s) {
+  const ev = s.events || [];
+  if (ev.length === seenEvents) return;
+  const fresh = ev.length - Math.max(seenEvents, 0);
+  seenEvents = ev.length;
+  const companies = [], general = [], by = {};
+  ev.forEach((e, i) => {
+    if (!e.company) { general.push(e); return; }
+    if (!by[e.company]) { by[e.company] = {name: e.company, domain: e.domain, steps: []}; companies.push(by[e.company]); }
+    const c = by[e.company];
+    c.domain = c.domain || e.domain;
+    if (e.step === 'decision') { c.status = e.status; c.score = e.score; }
+    if (e.step === 'score') { c.score = e.score; c.needed = e.needed; }
+    if (e.step === 'contact' && e.found) c.contact = true;
+    if (e.step === 'draft') c.draft = true;
+    c.steps.push({...e, fresh: i >= ev.length - fresh});
+  });
+  const n = (label, v) => `<li><b>${v}</b>${label}</li>`;
+  $('lrcount').innerHTML = n('companies found', companies.length) + n('checked', companies.filter(c => c.status).length)
+    + n('good fits', companies.filter(c => c.status === 'fit').length) + n('contacts found', companies.filter(c => c.contact).length)
+    + n('emails drafted', companies.filter(c => c.draft).length);
+  const line = e => {
+    if (e.step === 'start' || e.step === 'found' && !e.url) return '';
+    const kind = e.step === 'proof' ? (e.quiet ? 'quiet' : e.bad ? 'bad' : 'proof') : e.quiet ? 'quiet' : e.step;
+    let label = STEP[e.step] || e.step, text = esc(e.text);
+    if (e.step === 'proof' && !e.quiet) { label = e.bad ? 'Rules it out' : `Proof +${e.points}`; text += `<span class="q">“${esc(e.quote)}” ${link(e.url, 'page ↗')}</span>`; }
+    if (e.step === 'page') text = `${esc(e.text)} ${e.url ? link(e.url, '↗') : ''}`;
+    if (e.step === 'found') text = `${esc(e.text)} ${link(e.url, 'news ↗')}`;
+    if (e.step === 'score') text = `<span class="meter"><i style="width:${Math.min(100, 100 * e.score / e.needed)}%"></i></span>${esc(e.text)}`;
+    return `<li class="${kind}${e.fresh ? ' fresh' : ''}"><span>${label}</span><span>${text}</span></li>`;
+  };
+  const current = s.running ? companies.at(-1)?.name : null;
+  $('lrfeed').innerHTML = general.filter(e => e.step !== 'end').map(e => `<p class="lr-note">${esc(e.text)}</p>`).join('')
+    + companies.map(c => `<div class="lr-co${c.name === current ? ' on' : ''}"><h3>${esc(c.name)} <small>${esc(c.domain || '')}</small>${c.status ? `<span class="pill ${esc(c.status)}">${STATUS[c.status]}</span>` : '<span class="pill check">Checking</span>'}</h3><ul>${c.steps.map(line).join('')}</ul></div>`).join('')
+    + (ev.at(-1)?.step === 'end' ? `<p class="lr-note"><b>${esc(ev.at(-1).text)}</b> ${companies.some(c => c.draft) ? 'The new emails are waiting in step 2.' : ''}</p>` : '');
+  if (followFeed) $('lrfeed').scrollTop = $('lrfeed').scrollHeight;
+}
+$('lrfeed').addEventListener('scroll', () => { const f = $('lrfeed'); followFeed = f.scrollHeight - f.scrollTop - f.clientHeight < 40; });
+
 async function poll() {
   clearTimeout(timer);
   let s;
@@ -429,11 +499,13 @@ async function poll() {
     return;
   }
   const done = s.results.length;
-  $('progress').hidden = !s.running && !s.error;
+  $('liverun').hidden = !s.running && !s.error && !s.events.length;
+  drawRun(s);
   $('check').disabled = $('news').disabled = s.running;
   $('track').hidden = !s.running;
   $('now').className = s.error ? 'bad' : '';
   $('now').textContent = s.error ? s.error
+    : !s.running ? (s.events.length ? `Last run finished ${when(s.events.at(-1).at)}.` : '')
     : s.stage === 'checking' && s.current ? `Checking ${s.current} (${Math.min(done + 1, s.total)} of ${s.total})`
     : s.stage === 'drafting' ? `Writing the email for ${s.current}`
     : s.stage === 'finding' ? (s.current ? `Finding the website for ${s.current}` : "Reading this week's funding news") : 'Starting';

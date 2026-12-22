@@ -94,10 +94,16 @@ class Candidates:
         return options[0][2:] if options else None
 
 
+PAGE_NAMES = {"home": "homepage", "trust": "trust page", "security": "security page", "careers": "careers page",
+              "jobs": "list of open jobs", "pricing": "pricing page", "about": "about page"}
+ROUNDS = {"series_a": "Series A", "series_b": "Series B", "series_c": "Series C"}
+
+
 class Pipeline:
     def __init__(self, web, rules, store, hunter=None, gemini=None, log=lambda m: None):
         self.web, self.rules, self.store = web, rules, store
         self.hunter, self.gemini, self.log = hunter, gemini, log
+        self.say = lambda **event: None             # what the dashboard shows while it works
 
     def open_page(self, kind, url, candidates, pages):
         """A useful new page, or None. Many sites answer any address with their homepage."""
@@ -127,9 +133,12 @@ class Pipeline:
             result["decisions"].append({"page": page, "status": status, "score": score, "reason": reason})
             result.update(status=status, score=score, reason=reason)
 
+        say = lambda step, text, **more: self.say(company=result["name"], domain=domain, step=step, text=text, **more)
+        say("start", f"Checking {domain}" + (f", which raised a {ROUNDS.get(funding_round, funding_round)}" if funding_round else ""))
         if home is None:
             home, error = open_home(self.web, domain)
             if home is None:
+                say("decision", "Its website could not be opened.", status="check")
                 self.log(f"{domain}: {error}")
                 decide("home", "check", 0, UNREACHABLE)
                 return result
@@ -142,10 +151,25 @@ class Pipeline:
             decide("home", "check", 0, TOO_LITTLE_TEXT)
         while not thin:
             page = pages[-1]
+            say("page", f"Read the {PAGE_NAMES.get(page.kind, page.kind)}. Gemini looks for proof and quotes it; "
+                        "each quote is checked against the page", url=page.url)
+            new = {}
             for key, proof in extract(page, self.rules, self.gemini, self.log).items():
+                if key not in evidence:
+                    new[key] = proof
                 evidence.setdefault(key, proof)
+            signals, bad = self.rules["signals"], self.rules["disqualifiers"]
+            for key, proof in new.items():
+                rule = signals.get(key) or bad.get(key)
+                say("proof", rule["description"], quote=proof["quote"], url=proof["url"],
+                    points=None if key in bad else signals[key]["weight"], bad=key in bad)
+            if not new:
+                say("proof", "Nothing new on this page.", quiet=True)
             status, score, reason = qualify(evidence, funding_round, self.rules)
             decide(page.kind, status, score, reason)
+            need = self.rules["decision"]["fit_score"]
+            say("score", f"Score {score} of the {need} needed" + ("" if status != "more" else ", so it reads another page"),
+                score=score, needed=need)
             if status != "more":
                 break
             page = None
@@ -161,29 +185,49 @@ class Pipeline:
             pages.append(page)
             candidates.add_links(page)
 
+        if not thin and result["status"] == "check" and result["decisions"][-1]["page"] == "end":
+            say("page", "No more useful pages to read.", quiet=True)
         if unsure and result["status"] in ("fit", "drop"):
             decide("end", "check", result["score"], MAYBE_ANOTHER)
         bad = self.rules["disqualifiers"]
         result["pages"] = [{"kind": p.kind, "url": p.url} for p in pages]
         result["evidence"] = [{"key": k, "bad": k in bad, **v} for k, v in evidence.items()]
+        verdict = {"fit": "Good fit", "check": "Check yourself", "drop": "Not a fit"}[result["status"]]
+        say("decision", f"{verdict}: {result['reason']}", status=result["status"], score=result["score"])
         if result["status"] == "fit":
             saved = self.store.saved_person(domain, self.rules["stage1"]["dedupe_window_days"])
+            if saved:
+                say("hunter", "Found this person in the last 60 days, so no new Hunter.io search is spent.")
+            elif self.hunter:
+                say("hunter", f"Asking Hunter.io for people at {domain}, looking for the security or compliance owner first")
+            else:
+                say("hunter", "No Hunter.io key, so only addresses printed on the website are used.")
             contact, others = find_contact(domain, pages, self.rules, None if saved else self.hunter, host_of(home.url))
             if saved:
                 others = list(dict.fromkeys(filter(None, [contact and contact["email"], *others])))
                 contact = saved
             result["contact"], result["other_emails"] = contact, others
+            if contact and contact["source"] == "hunter":
+                sure = f", {contact['confidence']}% sure" if contact.get("confidence") is not None else ""
+                say("contact", f"{contact['name'] or 'Name not given'}, {contact['title'] or 'no title'}: {contact['email']}"
+                               f"{' (confirmed)' if contact.get('verification') == 'valid' else sure}", found=True)
+            elif contact:
+                say("contact", f"No named person, so the address on their website is used: {contact['email']}", found=True)
+            else:
+                say("contact", "No email address found.", found=False)
         return result
 
     def run(self, sites=(), news=False, limit=None, progress=lambda **kw: None):
         """Check every company, saving each as it finishes. Returns the domains checked."""
         run_id, done, error = self.store.start_run("news" if news else "list"), [], ""
+        self.say = lambda **event: progress(event=event)
         try:
             if news:
                 progress(stage="finding")
                 jobs = self.from_news(limit or self.rules["stage1"]["shortlist_size"], progress)
             else:
                 jobs = [{"domain": d} for d in sites]
+                self.say(step="news", text=f"Checking the {len(jobs)} website{'s' if len(jobs) > 1 else ''} you pasted.")
             progress(stage="checking", total=len(jobs), current=None)
             for job in jobs:
                 progress(current=job["domain"])
@@ -206,14 +250,18 @@ class Pipeline:
 
     def from_news(self, limit, progress):
         days, jobs = self.rules["stage1"]["dedupe_window_days"], []
-        for c in funding_news(self.web, self.rules, self.store, self.gemini, self.log):
+        self.say(step="news", text="Searching this week's funding news for software companies.")
+        for c in funding_news(self.web, self.rules, self.store, self.gemini, self.log, self.say):
             if len(jobs) >= limit:
                 break
             progress(current=c["name"])
             domain, home, note = find_website(self.web, c, self.hunter, self.rules["loop"]["min_homepage_chars"])
             if not domain:
+                self.say(company=c["name"], step="found", text=f"{c['name']} ({ROUNDS.get(c['funding_round'])}): {note}, so it is skipped.")
                 self.log(f"{c['name']}: {note}")
             elif domain not in {j["domain"] for j in jobs} and not self.store.seen_recently(days, domain=domain):
+                self.say(company=c["name"], domain=domain, step="found", url=c["news"]["url"],
+                         text=f"{c['name']} raised a {ROUNDS.get(c['funding_round'])}. Its website: {domain}" + (f" ({note})" if note else ""))
                 jobs.append({"domain": domain, "name": c["name"], "home": home, "note": note,
                              "unsure": bool(note) and not headline_matches(c["news"]["title"], c["name"], home),
                              "funding_round": c["funding_round"], "news": c["news"]})

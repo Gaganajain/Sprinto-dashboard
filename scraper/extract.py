@@ -79,11 +79,13 @@ WRITER_MODEL = "gemini-3.5-flash-lite"         # writes and scores emails; the b
 
 
 class Gemini:
-    def __init__(self, key, model=""):
+    def __init__(self, key, model="", timeout=90, tries=3):
+        """timeout and tries: how long to wait for an answer. A live demo wants these short."""
         self.key, self.model = key, model or "gemini-3.5-flash-lite"
+        self.timeout, self.tries = timeout, tries
 
-    def ask(self, prompt, schema, tries=3, temperature=0.1):
-        return self._patiently(lambda: self._ask(prompt, schema, temperature), tries)
+    def ask(self, prompt, schema, tries=None, temperature=0.1):
+        return self._patiently(lambda: self._ask(prompt, schema, temperature), tries or self.tries)
 
     def choose(self, prompt, tools, tries=3):
         """The model picks one of the tools and says what to give it: returns (name, arguments)."""
@@ -106,7 +108,7 @@ class Gemini:
             try:
                 r = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                    headers={"x-goog-api-key": self.key}, timeout=90, json=body)
+                    headers={"x-goog-api-key": self.key}, timeout=self.timeout, json=body)
             except requests.RequestException as e:
                 if model == models[-1]:
                     raise GeminiError(type(e).__name__) from None

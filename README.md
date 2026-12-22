@@ -22,6 +22,10 @@ Open the `.env` file and paste a key after the `=`. You do not need to restart.
 
 Hunter searches count against your monthly quota. A good fit uses one, or two if the first finds nobody. A news run also uses one to look up a website it cannot otherwise find. A person found in the last 60 days is reused. With a Gemini key, page text and headlines are sent to Google.
 
+## Watch it work
+
+Click **+ Find new leads**, then paste websites or use this week's funding news, choosing how many companies to check (3, 5 or 10). "Watch the agent work" shows every step as it happens: the news it read, each company and its website, every page it opens, each piece of proof with its quote and points, the score against the 50 needed, the decision, the Hunter.io search and the person found, and the email Gemini drafted. A page read that takes Gemini more than 25 seconds moves to a backup model, then to the keyword rules, so the run never stalls.
+
 ## Emails and the feedback loop
 
 Click **Draft an email** beside a good fit. Gemini writes it, you read and edit it, and **Send test email** sends it. While you are testing, it can only go to your own addresses in `TEST_EMAILS`. It refuses every other address, and any address on a company's domain.

@@ -101,7 +101,7 @@ def key_of(name):
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
-def funding_news(web, rules, store, gemini=None, log=lambda m: None):
+def funding_news(web, rules, store, gemini=None, log=lambda m: None, say=lambda **e: None):
     """New Series A-C companies from the news: [{name, funding_round, news}], most covered first."""
     cfg = rules["stage1"]
     feeds = [(u, "TechCrunch") for u in cfg["rss_feeds"]]
@@ -118,6 +118,8 @@ def funding_news(web, rules, store, gemini=None, log=lambda m: None):
         for i in parse_feed(r.body, source) if r.ok else []:
             if i["when"] >= cutoff:
                 items.setdefault(i["title"], i)
+    say(step="news", text=f"Read {len(feeds) - failed} news feeds (TechCrunch and Google News): {len(items)} funding stories "
+                          f"from the last {cfg['news_days']} days.")
     if failed == len(feeds):
         raise RuntimeError("The news feeds could not be opened. Check your internet connection and try again.")
 
@@ -137,6 +139,8 @@ def funding_news(web, rules, store, gemini=None, log=lambda m: None):
            for key, c in found.items()
            if key and len(c["rounds"]) == 1 and c["rounds"] <= set(cfg["funding_rounds_allowed"])
            and not store.seen_recently(cfg["dedupe_window_days"], name=c["name"])]
+    say(step="news", text=f"{len(found)} companies named in the stories; {len(out)} raised a Series A to C and were not "
+                          "checked in the last 60 days.")
     return sorted(out, key=lambda c: -c["stories"])
 
 

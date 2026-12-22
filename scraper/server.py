@@ -40,7 +40,7 @@ def build_pipeline(store, ai=True):
     """Keys are read on every run, so editing .env does not need a restart."""
     env = load_env()
     hunter = Hunter(env["HUNTER_API_KEY"], log) if env["HUNTER_API_KEY"] else None
-    gemini = Gemini(env["GEMINI_API_KEY"], env["GEMINI_MODEL"]) if ai and env["GEMINI_API_KEY"] else None
+    gemini = Gemini(env["GEMINI_API_KEY"], env["GEMINI_MODEL"], timeout=25, tries=2) if ai and env["GEMINI_API_KEY"] else None     # a page read never holds up the run for long
     return Pipeline(Web(), load_rules(), store, hunter, gemini, log)
 
 
@@ -51,19 +51,21 @@ class Runner:
         """after(domains, progress): what happens to the companies once they are checked."""
         self.store, self.build, self.after, self.lock = store, build, after, threading.Lock()
         self.state = {"running": False, "stage": "idle", "current": None, "total": 0, "error": ""}
-        self.done = []
+        self.done, self.events = [], []
 
     def start(self, sites, news, limit, ai):
         with self.lock:
             if self.state["running"]:
                 return False
             self.state = {"running": True, "stage": "starting", "current": None, "total": len(sites), "error": ""}
-            self.done = []
+            self.done, self.events = [], []
         threading.Thread(target=self._work, args=(sites, news, limit, ai), daemon=True).start()
         return True
 
-    def _progress(self, finished=None, **changes):
+    def _progress(self, finished=None, event=None, **changes):
         with self.lock:
+            if event:
+                self.events.append({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **event})
             if finished:
                 self.done.append(finished)
             self.state.update(changes)
@@ -77,12 +79,13 @@ class Runner:
         except Exception as e:
             log(f"Run failed: {e!r}")
             error = str(e)
-        self._progress(running=False, stage="failed" if error else "done", current=None, error=error)
+        self._progress(running=False, stage="failed" if error else "done", current=None, error=error,
+                       event={"step": "end", "text": error or "Finished."})
 
     def snapshot(self):
         with self.lock:
-            state, done = dict(self.state), list(self.done)
-        return {**state, "results": self.store.leads(set(done)) if done else []}
+            state, done, events = dict(self.state), list(self.done), self.events[-400:]
+        return {**state, "events": events, "results": self.store.leads(set(done)) if done else []}
 
 
 class Mail:
@@ -105,7 +108,10 @@ class Mail:
             progress(stage="drafting", current=lead["name"])
             try:
                 with self.busy:
-                    self.draft(lead, {})
+                    made = self.draft(lead, {})
+                d = next(x for x in self.store.drafts() if x["id"] == made["id"])
+                progress(event={"company": lead["name"], "domain": lead["domain"], "step": "draft",
+                                "text": f"Gemini wrote the email: \"{d['subject']}\". It waits in step 2 for you to read and send."})
             except MailError as e:
                 log(f"No draft for {lead['name']} yet: {e}")
                 return
