@@ -67,10 +67,13 @@ def local_now(path=ROOT / "config" / "calendar.yaml"):
 
 
 class Calendar:
-    def __init__(self, config, booked=(), now=None, external=None):
+    def __init__(self, config, booked=(), now=None, external=None, calls=()):
         """external: your real busy times as (start, end) pairs. When given, they replace the busy list in the file."""
         self.config, self.booked, self.now = config, list(booked), now or local_now()
         self.external = external
+        # Intro calls the agent booked. One deleted in Google since then no longer counts
+        length = timedelta(minutes=self.config["_minutes"])
+        self.calls = [c for c in calls if external is None or any(b < c + length and c < e for b, e in external)]
         self.minutes = config["_minutes"]
 
     def check(self, start):
@@ -94,6 +97,8 @@ class Calendar:
                 return "busy", why
         if any(b < end and start < b + timedelta(minutes=self.minutes) for b in self.booked):
             return "busy", "a meeting is already booked then"
+        if any(b + timedelta(minutes=self.minutes) == start or end == b for b in self.calls):
+            return "busy", "it would be back to back with another intro call"
         return "free", ""
 
     def show(self, when):

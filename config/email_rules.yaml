@@ -16,7 +16,8 @@ writing_rules:
   - "ask: one short question that is easy to answer with a yes or no about their situation, such as whether keeping that up is taking their team time this year. Do not ask for a meeting yet. Nothing else."
   - The whole email, without greeting and sign-off, is 45 to 100 words.
   - "subject: 3 to 7 plain words about them, in sentence case, always including the company name. Never hype words like effortlessly, seamless, supercharge or unlock."
-  - If the facts say the company already has SOC 2 or ISO 27001, never suggest it lacks it. Write about keeping it up or adding another framework.
+  - Never say or imply that the company lacks a certificate, needs to get one, or has a security problem. We do not know that. Write about the time that security questions from large customers take, which is true for any company selling to them.
+  - If the facts say the company already has a certificate, write about keeping it up or adding another framework.
   - Name the company in the opening, so it is clear which company the email is about.
   - Use only the facts given. Never invent a number, customer, meeting, or problem the company has.
   - No buzzwords, exclamation marks, links, or placeholders in brackets.

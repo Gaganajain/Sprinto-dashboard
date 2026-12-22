@@ -55,7 +55,10 @@ def results(store, sender, recipients):
     review = [{"id": d["id"], "domain": d["domain"], "company": d["company"], "subject": d["subject"], "body": d["body"]}
               for d in drafts if d["outcome"] == "open"]
     drafted = {d["domain"] for d in drafts if d["outcome"] == "open" or d["sent"]}
-    undrafted = [{"name": c["name"], "domain": c["domain"]} for c in companies if c["domain"] not in drafted]
+    never = store.suppressed(recipients)
+    undrafted = [{"name": c["name"], "domain": c["domain"]} for c in companies if c["domain"] not in drafted | never]
+    review = [d for d in review if d["domain"] not in never]
+    edits = [d["change"] for d in drafts if d["sent"] and d["change"] is not None]
 
     log, conversations, readings, chart, waits = [], [], [], [], []
     for d in drafts:
@@ -125,5 +128,5 @@ def results(store, sender, recipients):
             "counters": {"sent": sum(len(d["sent"]) for d in drafts) + agent_emails, "replies": replies,
                          "meetings": len(bookings), "reply_seconds": round(sum(waits) / len(waits)) if waits else None},
             "conversations": conversations, "readings": readings, "log": log[:60], "meetings": meetings,
-            "disagreement": {"points": chart, "average": round(sum(p["value"] for p in chart) / len(chart), 2) if chart else None,
+            "disagreement": {"points": chart, "edits": round(sum(edits) / len(edits)) if edits else None, "edited": len(edits), "average": round(sum(p["value"] for p in chart) / len(chart), 2) if chart else None,
                              "review_line": 0.5}}

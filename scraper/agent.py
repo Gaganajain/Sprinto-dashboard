@@ -133,7 +133,7 @@ def second_reading(label, interest, other):
 def case_status(state, stop):
     if state["meeting_status"] == "confirmed" and state["crm_logged"]:
         return "booked"
-    if state["reply_status"] == "not_interested" and state["crm_logged"]:
+    if state["reply_status"] == "not_interested" and state["crm_logged"] and stop not in ("escalated", "aborted"):
         return "closed"
     return {"escalated": "needs_you", "aborted": "stopped"}.get(stop, "waiting")
 
@@ -169,7 +169,7 @@ class Desk:
                 real = self.services.calendar.busy(now, now + timedelta(days=config["_ahead"] + 1)) \
                     if self.services.calendar else None
                 # A meeting deleted in Google is free again, so with Google connected only Google is asked
-                self._calendar = Calendar(config, [] if self.services.calendar else self._booked(), now, real)
+                self._calendar = Calendar(config, [] if self.services.calendar else self._booked(), now, real, calls=self._booked())
             except CalendarError as e:
                 raise Permanent(f"no-calendar-access ({e})") from None
         return self._calendar
@@ -376,8 +376,8 @@ STOP = re.compile(r"\b(unsubscribe|stop (emailing|e-mailing|contacting|writing|s
 # How the agent labels a reply, from keen to not at all. The position is used to measure two readings apart.
 LABELS = {"interested": 1.0, "needs_more_info": 0.67, "hesitant": 0.33, "not_interested": 0.0, "auto_reply": None}
 LABEL_RULES = ("label: interested = clearly wants to talk or move forward. needs_more_info = asks questions or for details "
-               "before deciding. hesitant = unsure, lukewarm, or comparing tools, without asking to talk. not_interested = "
-               "declines, says not now, or asks to stop. auto_reply = an automatic or out-of-office answer.\n"
+               "before deciding. hesitant = unsure, lukewarm, comparing tools, or putting it off with a door left open (maybe later, next "
+               "quarter, let's see), without asking to talk. not_interested = clearly declines, or asks to stop. auto_reply = an automatic or out-of-office answer.\n"
                "interest: how interested they sound, any whole number from 0 (wants nothing to do with us) to 100 (ready to "
                "meet now). not_interested is usually below 20, hesitant 20 to 45, needs_more_info 45 to 70, interested above 70.\n")
 LABEL_SCHEMA = {"type": "STRING", "enum": list(LABELS)}
@@ -523,6 +523,8 @@ class ReplyAgent:
                 return {}
             # A no ends the conversation only after the one follow-up, or at once if they asked to stop
             final_no = state["reply_status"] == "not_interested" and (state["opt_out"] or desk.followed_up(state))
+            if final_no and not state["opt_out"] and state["log"][0].get("label") == "hesitant":
+                return {"stop": "escalated", "reason": "They are still unsure after one follow-up, so this is not treated as a no. Over to you."}
             if state["meeting_status"] == "confirmed" or final_no:
                 if state["crm_logged"]:
                     return {"stop": "done", "reason": "Finished."}

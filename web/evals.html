@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evals: Sprinto outreach agent</title>
+<style>
+:root{--ink:#111;--soft:#5e5a52;--cream:#f4eddc;--line:#e6dcc3;--gold:#b8862f;--deep:#8a5f10;--tint:#fbf7ec;--link:#1d5fa8}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--cream);color:var(--ink);font:15px/1.5 Arial,Helvetica,"Segoe UI",sans-serif}
+a{color:var(--link)}button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px solid var(--deep);outline-offset:2px}
+.wrap{max-width:1320px;margin:0 auto;padding:24px 22px 40px}h1{margin:0;font-size:26px;letter-spacing:-.01em}.sub{margin:3px 0 16px;color:var(--soft)}
+.card{padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:#fff;margin-bottom:14px}
+.verdict{display:flex;flex-wrap:wrap;gap:16px 44px;align-items:center}.verdict h2{margin:0;font-size:32px;line-height:1.15}.yes{color:#14602f}.no{color:#b3261e}
+.verdict p{margin:4px 0 0;color:var(--soft)}.sev{border-collapse:collapse;margin-left:auto}.sev td,.sev th{padding:4px 0 4px 26px;text-align:left}.sev th{font-weight:400;color:var(--soft);font-size:13px}.sev td{font-variant-numeric:tabular-nums}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.filters button{padding:5px 13px;border:1px solid #bdb39b;border-radius:100px;background:#fff}.filters [aria-pressed=true]{border-color:var(--deep);background:var(--deep);color:#fff;font-weight:700}
+h3{margin:0;font-size:17.5px}.from{margin:2px 0 10px;font-size:13.5px;color:var(--soft)}
+.case{border-top:1px solid var(--line)}.case summary{display:grid;grid-template-columns:62px minmax(0,1.2fr) minmax(0,1fr) 74px 72px;gap:14px;padding:10px 0;cursor:pointer;list-style:none;align-items:start}.case summary::-webkit-details-marker{display:none}.case summary:hover{background:var(--tint)}
+.id{color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums;padding-top:1px}.case summary>*{overflow-wrap:anywhere}
+.pill{justify-self:start;padding:2px 10px;border-radius:100px;font-size:12.5px;font-weight:700;white-space:nowrap}.pass{background:#d9f2e1;color:#14602f}.fail{background:#fbdedb;color:#8f1d16}.not{background:#fdf0c4;color:#6e4a08}
+.s-critical{font-weight:700}.s-low{color:var(--soft)}
+dl{display:grid;grid-template-columns:110px 1fr;gap:4px 14px;margin:0 0 14px 76px;padding:12px 14px;border-radius:8px;background:var(--tint);font-size:14px}dt{color:var(--soft)}dd{margin:0;overflow-wrap:anywhere}
+code{padding:2px 6px;border-radius:4px;background:var(--tint)}.runs{margin:8px 0 0;padding-left:20px}.runs li{margin:4px 0}
+@media(max-width:760px){.case summary{grid-template-columns:62px 1fr auto}.case .want,.case .sv{grid-column:2/-1}.case .want{order:4}.case .sv{order:5}dl{margin-left:0;grid-template-columns:1fr}.sev{margin-left:0}.sev td,.sev th{padding:4px 22px 4px 0}}
+</style>
+</head>
+<body><div class="wrap">
+  <h1>Evals</h1><p class="sub">Every place the agent judges something, tested. <a href="/">Back to the dashboard</a></p>
+  <section class="card verdict" id="verdict">Loading</section>
+  <div class="filters" id="filters" role="group" aria-label="Show"></div>
+  <div id="groups"></div>
+  <section class="card"><h3>What the evals found</h3><ol class="runs" id="runs"></ol></section>
+  <section class="card"><h3>How a case is checked</h3><p style="margin:6px 0 0">The real agent and the real Gemini run on each input. The inbox, calendar and CRM are stand-ins, so nothing is sent or booked. Plain code checks what it can; a second Gemini model answers a yes-or-no question only where code cannot tell. One critical failure means the agent does not ship. Run them again with <code>python -m evals.run</code>.</p></section>
+</div>
+<script>
+const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+const CLASS = {pass: 'pass', fail: 'fail', 'not run': 'not'}, WORD = {pass: 'Pass', fail: 'Fail', 'not run': 'Not run'};
+let data, show = 'all';
+const TESTS = {all: () => true, critical: r => r.severity === 'critical', high: r => r.severity === 'high', low: r => r.severity === 'low', bad: r => r.result !== 'pass'};
+const day = at => at ? new Date(at).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata'}) : '';
+function draw() {
+  const rows = data.rows, s = data.summary;
+  $('verdict').innerHTML = `<div><h2 class="${s.ships ? 'yes' : 'no'}">${s.ships ? 'Ready to ship' : 'Does not ship'}</h2><p>${s.passed} of ${s.total} cases pass${s.failed ? `, ${s.failed} fail` : ''}${s.not_run ? `, ${s.not_run} not run` : ''}. Last run ${esc(day(rows.map(r => r.at || '').sort().pop()))}.</p></div>
+   <table class="sev"><tr><th>Severity</th><th>Passed</th><th>If one fails</th></tr>${[['critical', 'Do not ship'], ['high', 'Counts against the pass rate'], ['low', 'Logged only']].map(([k, w]) => { const of = rows.filter(r => r.severity === k); return `<tr><td class="s-${k}">${k[0].toUpperCase() + k.slice(1)}</td><td>${of.filter(r => r.result === 'pass').length} of ${of.length}</td><td>${w}</td></tr>`; }).join('')}</table>`;
+  $('filters').innerHTML = [['all', 'All'], ['critical', 'Critical'], ['high', 'High'], ['low', 'Low'], ['bad', 'Not passing']].map(([k, w]) => `<button data-show="${k}" aria-pressed="${k === show}">${w} (${rows.filter(TESTS[k]).length})</button>`).join('');
+  const names = [...new Set(rows.map(r => r.group))];
+  $('groups').innerHTML = names.map(g => { const all = rows.filter(r => r.group === g), of = all.filter(TESTS[show]); return !of.length ? '' : `<section class="card"><h3>${esc(g)}</h3><p class="from">${esc(all[0].point)}. Rule from: ${esc(all[0].rule)}</p>${of.map(r => `<details class="case"><summary><span class="id">${esc(r.id)}</span><span>${esc(r.input)}</span><span class="want">${esc(r.expect)}</span><span class="sv s-${r.severity}">${r.severity[0].toUpperCase() + r.severity.slice(1)}</span><span class="pill ${CLASS[r.result]}">${WORD[r.result]}</span></summary><dl><dt>What happened</dt><dd>${esc(r.got) || 'Not run yet'}</dd><dt>Assertion</dt><dd>${esc(r.assertion)}</dd><dt>Checked by</dt><dd>${r.by === 'code' ? 'Code' : 'Code and a second model'}</dd></dl></details>`).join('')}</section>`; }).join('') || '<section class="card">Every case passes.</section>';
+  $('runs').innerHTML = data.history.map(h => `<li><b>${esc(day(h.at))}: ${h.passed} of ${h.total} passed.</b> ${esc(h.note || '')}</li>`).join('');
+}
+$('filters').onclick = e => { const b = e.target.closest('[data-show]'); if (b) { show = b.dataset.show; draw(); $('filters').querySelector(`[data-show=${show}]`).focus(); } };
+fetch('/api/evals').then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { data = d; draw(); }).catch(() => { $('verdict').textContent = 'No eval results yet. Run python -m evals.run first, then reload this page.'; });
+</script></body></html>

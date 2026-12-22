@@ -1,7 +1,8 @@
-"""Where companies come from: a list you paste, or this week's funding news."""
+"""Where companies come from: a list you paste, or recent funding news."""
 import csv
 import re
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote_plus
@@ -85,7 +86,13 @@ ASK_SCHEMA = {"type": "ARRAY", "items": {"type": "OBJECT", "required": ["number"
 
 
 def read_headlines(items, gemini=None, log=lambda m: None):
-    """[(item, company name, round)] for headlines about one company raising money."""
+    """[(item, company name, round)] for headlines about one company raising money. Long lists are read in parts, side by side."""
+    parts = [items[i:i + 60] for i in range(0, len(items), 60)]
+    with ThreadPoolExecutor(4) as pool:
+        return [found for part in pool.map(lambda p: _read_part(p, gemini, log), parts) for found in part]
+
+
+def _read_part(items, gemini, log):
     if gemini and items:
         try:
             answer = gemini.ask(ASK.format(lines="\n".join(f"{i}. {x['title']}" for i, x in enumerate(items))), ASK_SCHEMA)

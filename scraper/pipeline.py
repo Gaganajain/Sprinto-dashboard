@@ -1,11 +1,12 @@
 """The scraping loop: read a page, judge the evidence, and read another only if it could change the answer."""
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin, urlsplit
 
 from .contacts import find_contact
 from .extract import extract
-from .qualify import MAYBE_ANOTHER, NOT_ENOUGH_PROOF, TOO_LITTLE_TEXT, UNREACHABLE, page_value, qualify
+from .qualify import MAYBE_ANOTHER, NOT_ENOUGH_PROOF, TOO_LITTLE_TEXT, TRUST_UNREADABLE, UNREACHABLE, page_value, points, qualify
 from .rules import host_of, is_under
 from .sources import find_website, funding_news, headline_matches, open_home
 from .web import Page
@@ -44,6 +45,8 @@ def read_board(web, name, slug):
     titles = [(j.get("title") or j.get("text") or "").strip() for j in jobs]
     return Page("jobs", public, text="\n".join(dict.fromkeys(filter(None, titles)))) if any(titles) else None
 
+
+MIN_TRUST_TEXT = 60       # a trust page with less text than this draws itself with code, so nothing on it could be read
 
 class Candidates:
     """Pages we could read next: links found so far, then the usual addresses."""
@@ -123,6 +126,18 @@ class Pipeline:
             return None
         return page
 
+    def proof_page(self, candidates, pages, evidence):
+        """What a good fit is confirmed on: the trust or security page (a certificate?), then the About page (its size?)."""
+        read = {p.kind for p in pages}
+        kinds = () if read & {"trust", "security"} else ("trust", "security")
+        for kind in (*kinds, *(() if "about" in read or "team_size" in evidence else ("about",))):
+            guesses = [urljoin(candidates.home.url, p) for p in self.rules["loop"]["path_guesses"].get(kind, [])]
+            for url in [*sorted(candidates.links[kind], key=len)[:1], *guesses]:
+                page = self.open_page(kind, url, candidates, pages) if url.rstrip("/") not in candidates.tried else None
+                if page:
+                    return page
+        return None
+
     def check(self, domain, name=None, home=None, funding_round=None, news=None, note="", unsure=False):
         """Everything about one company, ready to store."""
         result = {"domain": domain, "name": name or domain.split(".")[0].capitalize(), "status": "check", "score": 0,
@@ -162,7 +177,7 @@ class Pipeline:
             for key, proof in new.items():
                 rule = signals.get(key) or bad.get(key)
                 say("proof", rule["description"], quote=proof["quote"], url=proof["url"],
-                    points=None if key in bad else signals[key]["weight"], bad=key in bad)
+                    points=None if key in bad else points(key, evidence, self.rules), bad=key in bad)
             if not new:
                 say("proof", "Nothing new on this page.", quiet=True)
             status, score, reason = qualify(evidence, funding_round, self.rules)
@@ -170,6 +185,12 @@ class Pipeline:
             need = self.rules["decision"]["fit_score"]
             say("score", f"Score {score} of the {need} needed" + ("" if status != "more" else ", so it reads another page"),
                 score=score, needed=need)
+            proof_page = self.proof_page(candidates, pages, evidence) if status == "fit" else None
+            if proof_page:
+                say("page", f"It looks like a fit, so its {PAGE_NAMES.get(proof_page.kind, proof_page.kind)} is checked before deciding.", quiet=True)
+                pages.append(proof_page)
+                candidates.add_links(proof_page)
+                continue
             if status != "more":
                 break
             page = None
@@ -187,6 +208,10 @@ class Pipeline:
 
         if not thin and result["status"] == "check" and result["decisions"][-1]["page"] == "end":
             say("page", "No more useful pages to read.", quiet=True)
+        if result["status"] == "fit" and any(p.kind == "trust" and len(p.body_text) < MIN_TRUST_TEXT for p in pages):
+            decide("end", "check", result["score"], TRUST_UNREADABLE)
+        if result["status"] == "fit":
+            result["reason"] += " No SOC 2 or ISO 27001 certificate found on its website."
         if unsure and result["status"] in ("fit", "drop"):
             decide("end", "check", result["score"], MAYBE_ANOTHER)
         bad = self.rules["disqualifiers"]
@@ -248,14 +273,22 @@ class Pipeline:
         finally:
             self.store.finish_run(run_id, error)
 
+    def websites(self, companies, needed):
+        """Each company with its website, looked up side by side. Never more at once than still needed, so no Hunter search is wasted."""
+        waiting = list(companies)
+        with ThreadPoolExecutor(6) as pool:
+            while waiting and needed() > 0:
+                size = needed()
+                batch, waiting = waiting[:size], waiting[size:]
+                yield from zip(batch, pool.map(
+                    lambda c: find_website(self.web, c, self.hunter, self.rules["loop"]["min_homepage_chars"]), batch))
+
     def from_news(self, limit, progress):
         days, jobs = self.rules["stage1"]["dedupe_window_days"], []
-        self.say(step="news", text="Searching this week's funding news for software companies.")
-        for c in funding_news(self.web, self.rules, self.store, self.gemini, self.log, self.say):
-            if len(jobs) >= limit:
-                break
+        self.say(step="news", text="Searching the last 30 days of funding news for software companies.")
+        companies = funding_news(self.web, self.rules, self.store, self.gemini, self.log, self.say)
+        for c, (domain, home, note) in self.websites(companies, lambda: limit - len(jobs)):
             progress(current=c["name"])
-            domain, home, note = find_website(self.web, c, self.hunter, self.rules["loop"]["min_homepage_chars"])
             if not domain:
                 self.say(company=c["name"], step="found", text=f"{c['name']} ({ROUNDS.get(c['funding_round'])}): {note}, so it is skipped.")
                 self.log(f"{c['name']}: {note}")

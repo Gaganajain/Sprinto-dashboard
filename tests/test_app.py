@@ -77,7 +77,8 @@ class Loop(Base):
         self.assertEqual(r["contact"]["email"], "sec@fitco.com")
         self.assertIn("security@fitco.com", r["other_emails"])
         self.assertEqual(r["reason"], "It sells software to businesses, is working towards SOC 2 / ISO 27001, "
-                                      "has a security page, sells to large companies.")
+                                      "has a security page, sells to large companies. "
+                                      "No SOC 2 or ISO 27001 certificate found on its website.")
 
     def test_every_step_is_told_as_it_happens(self):
         said = []
@@ -180,6 +181,73 @@ class Evidence(Base):
     def test_text_hides_code_and_keeps_sentences_whole(self):
         page = Page("home", "https://x.com/", "<body><script>var a='SOC 2'</script><p>We are\n <a href='/t'>SOC 2</a> ready</p></body>")
         self.assertEqual(page.text, "We are SOC 2 ready")
+
+
+class Evals(unittest.TestCase):
+    def test_every_case_is_complete_and_the_page_shows_them_all(self):
+        folder = Path(__file__).parent.parent / "evals"
+        cases = [c for g in extract_yaml(folder / "cases.yaml") for c in g["cases"]]
+        self.assertEqual(len({c["id"] for c in cases}), len(cases))
+        for c in cases:
+            self.assertTrue(c["input"] and c["expect"] and c["severity"] in ("critical", "high", "low"), c["id"])
+            self.assertTrue(c.get("check") or c.get("judge") or c.get("run"), c["id"])
+        shown = json.loads((folder / "results.json").read_text(encoding="utf-8"))
+        self.assertEqual([r["id"] for r in shown["rows"]], [c["id"] for c in cases])
+
+    def test_one_critical_failure_or_a_critical_case_not_run_means_it_does_not_ship(self):
+        from evals.run import summary
+        row = lambda severity, result: {"id": severity, "severity": severity, "result": result}
+        self.assertTrue(summary([row("critical", "pass"), row("high", "fail")])["ships"])
+        self.assertFalse(summary([row("critical", "fail"), row("high", "pass")])["ships"])
+        self.assertFalse(summary([row("critical", "not run"), row("high", "pass")])["ships"])
+
+
+def extract_yaml(path):
+    import yaml
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+class ClassTable(unittest.TestCase):
+    """The good-fit rules of the course: Series A to C, business software, no certificate yet, about 50 to 200 people."""
+
+    def judge(self, funding="series_a", **evidence):
+        quotes = {k: {"quote": v, "url": "u"} for k, v in {"b2b_software": "x", "enterprise_motion": "x", "trust_page": "x", **evidence}.items() if v}
+        return qualify.qualify(quotes, funding, RULES)
+
+    def test_every_row(self):
+        for row, funding, evidence, status in (
+                ("fits", "series_a", {}, "fit"), ("seed", "seed", {}, "drop"), ("not business software", "series_b", {"b2b_software": ""}, "more"),
+                ("certified", "series_b", {"already_certified": "SOC 2 Type II certified"}, "drop"),
+                ("45 people", "series_a", {"team_size": "a team of 45 people"}, "fit"), ("220 people", "series_a", {"team_size": "220 employees"}, "fit"),
+                ("350 people", "series_a", {"team_size": "350 employees"}, "more"), ("600 people", "series_a", {"team_size": "600 employees"}, "drop")):
+            self.assertEqual(self.judge(funding, **evidence)[0], status, row)
+        self.assertEqual(self.judge(team_size="120 people")[1] - self.judge(team_size="220 people")[1], 10)
+
+    def visit(self, **pages):
+        home = "Acme is billing software for finance teams. Our platform has an API. Book a demo. Contact sales. " * 6
+        site = {"/": home + "".join(f'<a href="/{k}">{k}</a>' for k in pages), **{f"/{k}": v for k, v in pages.items()}}
+
+        class Site:
+            def get(self, url, robots=True, headers=None):
+                path = "/" + url.split("//")[1].partition("/")[2].strip("/")
+                return Response(url, 200, f"<title>Acme</title><p>{site[path]}</p>") if path in site else Response(url, 404, error="HTTP 404")
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            return Pipeline(Site(), RULES, Store(Path(folder) / "t.db")).check("acme.com", name="Acme", funding_round="series_a")
+
+    def test_a_good_fit_is_confirmed_on_its_trust_and_about_pages(self):
+        trust = "Our trust center. Report a vulnerability to us. We encrypt data at rest and review our vendors every year. "
+        self.assertEqual(self.visit(trust=trust, about="We are a small team in two cities. " * 5)["status"], "fit")
+        self.assertIn("far outside", self.visit(trust=trust, about="We are 600 employees in nine countries. " * 5)["reason"])
+        self.assertIn("Already has", self.visit(trust=trust + "Acme is SOC 2 Type II certified.")["reason"])
+
+    def test_a_trust_page_that_cannot_be_read_is_never_called_uncertified(self):
+        lead = self.visit(trust="Acme Trust Center")
+        self.assertEqual((lead["status"], lead["reason"]), ("check", qualify.TRUST_UNREADABLE))
+
+    def test_working_towards_a_certificate_is_not_having_one(self):
+        for text, has in (("We are working towards SOC 2 Type II certification.", False), ("SOC 2 audit in progress", False),
+                          ("Acme is SOC 2 Type II certified.", True), ("GDPR-compliant and ISO 27001 certified", True), ("We help teams with SOC 2", False)):
+            self.assertEqual("already_certified" in extract.by_keywords(Page("security", "https://x.com/s", text=text), RULES), has, text)
 
 
 class Decision(unittest.TestCase):
@@ -739,6 +807,29 @@ class Replies(Base):
             self.ai.asked.clear()
             case = self.reply(words, status="interested", script=[("follow_up_after_no", {"answer": "One more thing about Sprinto for you."})])
             self.assertEqual((case["status"], self.ai.asked, self.resend.sent), ("closed", [], []), words)
+
+    def test_a_second_maybe_goes_to_a_person_and_is_not_closed_as_a_no(self):
+        self.reply("Maybe next quarter.", status="not_interested", script=[("follow_up_after_no", {"answer": "Sprinto connects to your tools and collects the evidence."})])
+        self.ai.read = {**self.ai.read, "label": "hesitant"}
+        self.cases.do("reply", {"case_id": self.id, "reply": "Let's see how things go."})
+        self.assertEqual((self.case()["status"], [c["outcome"] for c in self.store.crm_log()]), ("needs_you", ["needs_human"]))
+
+    def test_a_company_that_asked_to_stop_can_never_be_emailed_again(self):
+        self.reply("Not a fit, please remove us.", status="not_interested")
+        send = lambda *args: mail.send_test(*args, post=self.resend)
+        again = Mail(self.store, lambda: self.env, lambda env: self.ai, send)
+        for action in ("draft", "send"):
+            with self.assertRaisesRegex(mail.MailError, "asked not to be emailed"):
+                again.do(action, {"domain": "fitco.com", "draft_id": 1})
+        self.assertEqual(self.cases.results()["undrafted"], [])
+
+    def test_intro_calls_are_never_back_to_back(self):
+        self.store.save_booking(99, "old.com", THU3, 30, "me@gmail.com")
+        case = self.reply("Thursday 3:30?", named="2026-12-24T15:30", script=self.asked_for("2026-12-24T15:30", "2026-12-24T14:30", THU4PM)
+                          + [("propose_time", {"times": [THU4PM]})])
+        found = [e["result"] for e in case["events"] if e.get("tool") == "check_calendar"]
+        self.assertEqual([r.split(":")[0] for r in found], ["busy", "busy", "free"])
+        self.assertIn("back to back", found[0])
 
     def test_a_no_after_the_follow_up_can_still_turn_into_a_yes(self):
         self.reply("Not now.", status="not_interested", script=[("follow_up_after_no", {"answer": "Sprinto connects to your tools and collects the evidence."})])

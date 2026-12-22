@@ -20,7 +20,7 @@ from .google import Gmail, Google, GoogleCalendar
 from .mail import (ADDRESS, MailError, check_recipient, clean_email, draft_email, facts_about, load_email_rules, score_email,
                    send_email, recipients)
 from .pipeline import Pipeline
-from .qualify import PHRASES
+from .qualify import PHRASES, points
 from .results import results
 from .rules import ROOT, load_env, load_rules
 from .schedule import DAYS, Calendar, CalendarError, load_calendar
@@ -32,6 +32,7 @@ from .zoho import Zoho
 PORT = int(os.environ.get("PORT") or 8765)
 DB = Path(os.environ.get("DATA_DIR") or ROOT / "data") / "leads.db"
 PAGE = ROOT / "web" / "index.html"
+EVALS = ROOT / "evals" / "results.json"     # written by: python -m evals.run
 HOME = ROOT / "web" / "home.html"          # the one-page dashboard; PAGE is the detailed view behind "More details"
 
 
@@ -94,7 +95,7 @@ class Runner:
                     self._progress(event={"step": "news", "text": f"Could not check more companies: {e}"})
                     break
                 if not more:
-                    self._progress(event={"step": "news", "text": "No more new companies in this week's news to check."})
+                    self._progress(event={"step": "news", "text": "No more new companies in the recent news to check."})
                     break
                 found += more
             if self.after:
@@ -154,6 +155,8 @@ class Mail:
             lead = next(iter(self.store.leads({body.get("domain")})), None)
             if not lead:
                 raise MailError("Pick a company first.")
+            if action in ("draft", "send") and lead["domain"] in self.store.suppressed(recipients(self.env())):
+                raise MailError(f"{lead['name']} asked not to be emailed again, so the agent will not write to them.")
             return getattr(self, action)(lead, body)
         finally:
             self.busy.release()
@@ -441,13 +444,14 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
     mail = mail or Mail(store)
     cases = cases or Cases(store)
     limits = limits or Limits(HOURLY)
-    weights = {k: r["weight"] for k, r in load_rules()["signals"].items()}
-    names = {k: PHRASES.get(k, k.replace("_", " ")) for k in weights}
+    icp = load_rules()
+    names = {k: PHRASES.get(k, k.replace("_", " ")) for k in icp["signals"]}
+    names["already_certified"] = "already has a certificate"
     mail.on_sent = lambda draft_id, to: cases.start({"draft_id": draft_id, "to": to})     # Send starts the conversation
 
     def leads():
         """Each company with the points every piece of proof earned, so the score can be checked by hand."""
-        return [{**x, "evidence": [{**e, "points": weights.get(e["key"], 0), "label": names.get(e["key"], e["key"])}
+        return [{**x, "evidence": [{**e, "points": points(e["key"], {e["key"]: e}, icp), "label": names.get(e["key"], e["key"])}
                                    for e in x["evidence"]]} for x in store.leads()]
 
     class Handler(BaseHTTPRequestHandler):
@@ -473,6 +477,10 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
                 self.reply(200, HOME.read_bytes(), "text/html")
             elif path == "/details":
                 self.reply(200, PAGE.read_bytes(), "text/html")
+            elif path == "/evals":
+                self.reply(200, (ROOT / "web" / "evals.html").read_bytes(), "text/html")
+            elif path == "/api/evals" and EVALS.exists():
+                self.reply(200, json.loads(EVALS.read_text(encoding="utf-8")))
             elif path == "/api/state":
                 self.reply(200, runner.snapshot())
             elif path == "/api/leads":

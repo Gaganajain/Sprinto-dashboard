@@ -3,7 +3,7 @@
 
 stage1:
   shortlist_size: 10
-  news_days: 7
+  news_days: 30
   dedupe_window_days: 60
   funding_rounds_allowed: [series_a, series_b, series_c]
   rss_feeds:
@@ -12,6 +12,11 @@ stage1:
     - '"Series A" SaaS raises'
     - '"Series B" SaaS raises'
     - '"Series C" B2B software raises'
+    - '"Series A" software startup raises million'
+    - '"Series B" enterprise AI platform raises'
+    - '"Series A" fintech software raises'
+    - '"Series A" healthcare software raises'
+    - '"Series B" raises SaaS India'
 
 loop:
   max_extra_pages: 4
@@ -101,8 +106,26 @@ signals:
     keywords:
       - '\benterprise (?:account executive|sales|customer success|ae)\b|\baccount executive[^\n]{0,15}enterprise\b|\bstrategic account'
 
+  team_size:                     # soft: about 50 to 200 people. Not known is fine, near is fine, far away is not
+    weight: 10                   # only inside the band
+    band: [50, 200]
+    near: [35, 260]              # close enough to accept, without the points
+    far: [20, 500]               # beyond these the company is ruled out
+    description: States how many people work at the company (quote the words with the number)
+    quote_needs: '\d'
+    look_on: [home, about, careers]
+    keywords:
+      - '\b(?:team of|over|more than|about|around)?\s?\d[\d,]*\+?\s(?:people|employees|team ?members|colleagues)\b'
+
 # unless_gate: ignored when the company clearly sells business software.
 disqualifiers:
+  already_certified:
+    description: The company itself already has SOC 2 or ISO 27001 (certified, compliant, audited, or a Type 1 or Type 2 report). Working towards it, or planning it, does not count
+    quote_needs: '\bSOC\s?-?2\b|\bISO(?:/IEC)?\s?-?27001\b|\bSOC\)? 2\b'
+    look_on: [home, trust, security, about, pricing]
+    keywords:
+      - '^(?!.*\b(?:working towards?|in progress|pursuing|preparing|planning|planned|underway|on track|roadmap|soon)\b).*(?:\bSOC\s?-?2\b|\bISO(?:/IEC)?\s?-?27001\b)[^.\n]{0,40}\b(?:certified|certification|compliant|compliance|attested|audited|report|type\s?(?:2|II|1|I))\b'
+      - '^(?!.*\b(?:working towards?|in progress|pursuing|preparing|planning|planned|underway|on track|roadmap|soon)\b).*\b(?:certified|compliant|completed|achieved|maintains?|attested|holds?)\b[^.\n]{0,40}(?:\bSOC\s?-?2\b|\bISO(?:/IEC)?\s?-?27001\b)'
   consumer_only:
     description: Sells to consumers, not to businesses
     unless_gate: true

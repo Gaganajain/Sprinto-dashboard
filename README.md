@@ -24,7 +24,7 @@ Hunter searches count against your monthly quota. A good fit uses one, or two if
 
 ## Watch it work
 
-Click **Find companies**, choosing how many to check (3, 5 or 10). They come from this week's funding news; "Check a company I name" takes a website instead. The box that opens shows every step as it happens: the news it read, each company and its website, every page it opens, each piece of proof with its quote and points, the score against the 50 needed, the decision, the Hunter.io search and the person found, and the email Gemini drafted. A page read that takes Gemini more than 25 seconds moves to a backup model, then to the keyword rules, so the run never stalls.
+Click **Find companies**, choosing how many to check (3, 5 or 10). They come from recent funding news; "Check a company I name" takes a website instead. The box that opens shows every step as it happens: the news it read, each company and its website, every page it opens, each piece of proof with its quote and points, the score against the 50 needed, the decision, the Hunter.io search and the person found, and the email Gemini drafted. A page read that takes Gemini more than 25 seconds moves to a backup model, then to the keyword rules, so the run never stalls.
 
 ## Who gets the emails
 
@@ -120,7 +120,7 @@ On the public link, email addresses are shortened, replies cannot be pasted, and
 ## Without the dashboard
 
 ```powershell
-.venv\Scripts\python -m scraper.run                     # this week's funding news
+.venv\Scripts\python -m scraper.run                     # recent funding news
 .venv\Scripts\python -m scraper.run --input list.txt    # your own list (.txt or .csv)
 ```
 
@@ -137,3 +137,13 @@ Every rule is in `config/evidence_map.yaml`. A company is a good fit when it sel
 - G2, Indeed, Wellfound and Dealroom are never scraped.
 
 Tests (no internet needed): `.venv\Scripts\python run_tests.py`
+
+## Evals
+
+61 test cases for every place the agent judges something: does a company fit, what does a reply mean, is a time right, is an
+email true, do the tools fail safely. Each has an input, an expected behaviour, an assertion and a severity.
+
+- `evals/cases.yaml`: the cases. Change an expected answer here if you disagree with it.
+- `.venv\Scripts\python -m evals.run`: run them all (about 5 minutes on the free Gemini plan). Nothing is sent or booked.
+- `.venv\Scripts\python -m evals.run RPL SAF-01`: run only some.
+- The Evals page (`/evals`) shows the last results. One critical failure means: do not ship.

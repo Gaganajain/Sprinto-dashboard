@@ -190,6 +190,11 @@ class Store:
                      "seen": json.loads(c["seen"] or "[]")}
                     for c in db.execute("SELECT * FROM cases ORDER BY id")]
 
+    def suppressed(self, recipients):
+        """Companies that asked not to be emailed again. They are never written to again, not even with a new email."""
+        return {c["domain"] for c in self.cases() if c["sent_to"] in recipients
+                and any(e["kind"] == "reply" and e.get("opt_out") for e in c["events"])}
+
     def save_turn(self, case_id, state, status, reason, events):
         """One reply handled: the new state, the new status, and every step the agent took."""
         with self._open() as db:

@@ -210,7 +210,7 @@ details.chart summary{cursor:pointer;font-size:20px;font-weight:500;letter-spaci
 <main class="wrap">
   <section class="card panel v1" id="panel" hidden aria-labelledby="findtitle">
     <h2 id="findtitle" style="font-size:24px">Let the agent find companies</h2>
-    <p class="soft" style="margin:6px 0 16px;max-width:72ch">It searches this week's funding news on TechCrunch and Google News for software companies that raised a Series A to C. It checks each one against your rubric, quoting its own website as proof, keeps the good fits, and finds the right person to email with Hunter.io.</p>
+    <p class="soft" style="margin:6px 0 16px;max-width:72ch">It searches recent funding news on TechCrunch and Google News for software companies that raised a Series A to C. It checks each one against your rubric, quoting its own website as proof, keeps the good fits, and finds the right person to email with Hunter.io.</p>
     <ul class="rubric">
       <li><b>Stage 1</b> raised a Series A to C (+15), and sells software to businesses (required, +10)</li>
       <li><b>Stage 2</b> working towards SOC 2 or ISO 27001 (+30), hiring for security (+25), sells to large companies (+20), hiring enterprise sales (+15), mentions SOC 2, ISO or GDPR (+10), has a security or trust page (+10)</li>
@@ -524,7 +524,7 @@ async function poll() {
     : !s.running ? (s.events.length ? `Last run finished ${when(s.events.at(-1).at)}.` : '')
     : s.stage === 'checking' && s.current ? `Checking ${s.current} (${Math.min(done + 1, s.total)} of ${s.total})`
     : s.stage === 'drafting' ? `Writing the email for ${s.current}`
-    : s.stage === 'finding' ? (s.current ? `Finding the website for ${s.current}` : "Reading this week's funding news") : 'Starting';
+    : s.stage === 'finding' ? (s.current ? `Finding the website for ${s.current}` : "Reading recent funding news") : 'Starting';
   $('fill').style.width = s.stage === 'checking' && s.total ? `${100 * done / s.total}%` : '3%';
   if (done !== shown || !s.running) { shown = done; await load().catch(() => {}); }
   if (s.running) timer = setTimeout(poll, 800);
