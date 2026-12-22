@@ -28,7 +28,7 @@ Click **Find companies**, choosing how many to check (3, 5 or 10). They come fro
 
 ## Who gets the emails
 
-Every email and calendar invite goes to `info@dayoneconsulting.in`, written in the code (`RECIPIENT` in `scraper/mail.py`). Any other address is refused, companies are never emailed, and emails only leave from your own Gmail. Earlier tests to other addresses stay in the database but off the page.
+For Demo Day, every email and calendar invite goes to `info@dayoneconsulting.in`, written in the code: set `RECIPIENT = DEMO_INBOX` in `scraper/mail.py`. While `RECIPIENT` is empty, emails go to your own `TEST_EMAILS`. Any other address is refused, companies are never emailed, and emails only leave from your own Gmail. Earlier tests to other addresses stay in the database but off the page.
 
 ## The dashboard
 

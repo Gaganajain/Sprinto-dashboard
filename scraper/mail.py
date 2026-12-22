@@ -13,8 +13,10 @@ from .feedback import as_examples
 from .google import Gmail, Google
 from .rules import ROOT, is_under
 
-# Every email and invite goes here and nowhere else. No setting and no button can change it.
-RECIPIENT = "info@dayoneconsulting.in"
+# With RECIPIENT set, every email and invite goes there and nowhere else. No setting and no button can change it.
+# TESTING: empty, so emails go to your own TEST_EMAILS. For Demo Day, write: RECIPIENT = DEMO_INBOX
+DEMO_INBOX = "info@dayoneconsulting.in"
+RECIPIENT = ""
 
 ADDRESS = re.compile(r"[^@\s,;<>\"]+@(?:[a-z0-9-]+\.)+[a-z]{2,24}", re.I)
 BLANK = re.compile(r"\[[^\]\n]{2,40}\]|\{\{?[^}\n]{2,40}\}")

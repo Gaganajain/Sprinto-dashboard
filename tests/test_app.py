@@ -22,7 +22,7 @@ from scraper.store import Store
 from scraper.web import Page, Response
 
 SITES = Path(__file__).parent / "sites"
-REAL_RECIPIENT, mail.RECIPIENT = mail.RECIPIENT, ""        # most tests write to made-up addresses
+REAL_RECIPIENT, mail.RECIPIENT = mail.DEMO_INBOX, ""        # most tests write to made-up addresses
 RULES = load_rules()
 
 
