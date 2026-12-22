@@ -1131,6 +1131,53 @@ class PublicLink(Api):
         self.assertEqual(self.call("/api/reply", {"case_id": 1, "reply": "Yes"}, self.host)[0], 429)
 
 
+class ResultsPage(Automatic):
+    """The one-screen results: every section is filled from what the agent really did."""
+
+    def test_every_section_is_filled_from_a_real_conversation(self):
+        checker = AgentAi()
+        checker.read = {"label": "hesitant"}
+        checker.ask = lambda prompt, schema, **o: {"label": "hesitant"} if "label" in schema["properties"] and len(schema["properties"]) == 1 else {}
+        d, = self.store.drafts()
+        self.mail.do("send", {"domain": "fitco.com", "draft_id": d["id"], "subject": d["subject"], "body": d["body"]})
+        self.box.write("We have looked at a few tools. How is this different?")
+        self.ai.read = {"reply_status": "interested", "label": "needs_more_info", "label_reason": "They ask how it differs.",
+                        "deciding_words": "How is this different?", "agrees_to_call": False, "named_time": "", "summary": "x"}
+        self.ai.script = [("reply_and_ask", {"answer": "Sprinto connects to your tools and collects the evidence."})]
+        original = agent.ReplyAgent.__init__
+
+        def with_checker(me, *a, **k):
+            k["checker"] = checker
+            original(me, *a, **k)
+        agent.ReplyAgent.__init__ = with_checker
+        try:
+            self.cases.watch_once()
+        finally:
+            agent.ReplyAgent.__init__ = original
+        self.assertEqual(self.cases.watching["error"], "")
+        r = self.cases.results()
+        self.assertEqual([c["name"] for c in r["companies"]], ["Fitco"])
+        self.assertIsNone(r["review"])                                   # the one draft was sent
+        self.assertEqual((r["counters"]["sent"], r["counters"]["replies"], r["counters"]["meetings"]), (2, 1, 0))
+        self.assertIsNotNone(r["counters"]["reply_seconds"])
+        conv, = r["conversations"]
+        self.assertEqual(([m["who"] for m in conv["chain"]], conv["label"]), (["agent", "prospect", "agent"], "Needs more info"))
+        self.assertEqual(r["readings"][0]["words"], "How is this different?")
+        self.assertEqual(r["disagreement"]["points"][0]["value"], 0.34)                # needs more info against hesitant
+        self.assertEqual(r["log"][-1]["text"], "Sent the first email to Fitco")
+        self.assertEqual([f["count"] for f in r["funnel"]], [2, 1, 1, 1, 1, 0])
+
+    def test_words_that_are_not_in_the_reply_are_never_shown_as_a_quote(self):
+        d, = self.store.drafts()
+        self.mail.do("send", {"domain": "fitco.com", "draft_id": d["id"], "subject": d["subject"], "body": d["body"]})
+        self.box.write("Not now, thanks.")
+        self.ai.read = {"reply_status": "not_interested", "label": "not_interested", "deciding_words": "We hate this product",
+                        "opt_out": False, "summary": "x"}
+        self.ai.script = [("follow_up_after_no", {"answer": "Sprinto collects evidence for teams like yours."})]
+        self.cases.watch_once()
+        self.assertEqual(self.cases.results()["readings"][0]["words"], "")
+
+
 class ZohoCrm(unittest.TestCase):
     def test_the_outcome_updates_the_lead_and_adds_a_note(self):
         web = Web2({**ZOHO_TOKEN, ("POST", "Leads/upsert"): Answer(200, SAVED), ("POST", "Leads/77/Notes"): Answer(201, SAVED)})

@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .agent import ReplyAgent, Services, describe_tools, load_agent_rules, new_state
 from .contacts import Hunter
-from .extract import WRITER_MODEL, Gemini, GeminiError
+from .extract import SPARE_MODEL, WRITER_MODEL, Gemini, GeminiError
 from .failures import Permanent, Transient
 from .feedback import change_share, most_similar, role_of, weekly
 from .google import Gmail, Google, GoogleCalendar
@@ -20,6 +20,7 @@ from .mail import (ADDRESS, MailError, check_recipient, clean_email, draft_email
                    send_email, test_addresses)
 from .pipeline import Pipeline
 from .qualify import PHRASES
+from .results import results
 from .rules import ROOT, load_env, load_rules
 from .schedule import DAYS, Calendar, CalendarError, load_calendar
 from .sources import clean_list
@@ -30,6 +31,7 @@ from .zoho import Zoho
 PORT = int(os.environ.get("PORT") or 8765)
 DB = Path(os.environ.get("DATA_DIR") or ROOT / "data") / "leads.db"
 PAGE = ROOT / "web" / "index.html"
+RESULTS_PAGE = ROOT / "web" / "results.html"
 
 
 def log(message):
@@ -285,7 +287,7 @@ class Cases:
             raise MailError("That reply is too long.")
         return self._run(case, text.strip())
 
-    def _run(self, case, text):
+    def _run(self, case, text, received=None):
         if case["status"] in ("booked", "closed"):
             raise MailError("This case is finished.")
         env = self.env()
@@ -300,7 +302,9 @@ class Cases:
             made = self.send_mail(env, to, subject, mail, domains, **thread)
             if made:
                 self.store.follow(case["id"], made)
-        agent = ReplyAgent(self.store, self.ai(env), send, env, self.rules, services=self.services(env, domains), **self.options)
+        agent = ReplyAgent(self.store, self.ai(env), send, env, self.rules, services=self.services(env, domains),
+                           checker=Gemini(env["GEMINI_API_KEY"], SPARE_MODEL, timeout=20, tries=1) if env.get("GEMINI_API_KEY") else None,
+                           received=received, **self.options)
         done = agent.run(case, lead, text)
         self.store.save_turn(case["id"], done["state"], done["status"], done["reason"], done["events"])
         return {"id": case["id"], "status": done["status"]}
@@ -327,7 +331,8 @@ class Cases:
             if now["status"] not in ("booked", "closed"):
                 if message.get("last"):
                     self.store.follow(case["id"], last=message["last"])
-                self._run(now, message["text"])
+                at = datetime.fromtimestamp(message["at"] / 1000, timezone.utc).isoformat(timespec="seconds") if message.get("at") else None
+                self._run(now, message["text"], at)
                 handled += 1
             self.store.mark_seen(case["id"], message["id"])
         return {"id": case["id"], "found": len(new), "handled": handled}
@@ -360,6 +365,15 @@ class Cases:
             except Exception as e:                      # the watcher must outlive any single problem
                 log(f"Watching: {e!r}")
             time.sleep(every * 3 if self.watching["error"] else every)
+
+    def results(self):
+        env = self.env()
+        google, sender = Google.of(env), env.get("RESEND_FROM") or "onboarding@resend.dev"
+        try:
+            sender = Gmail(google).address() if google.can_send() else sender
+        except (Transient, Permanent):
+            pass
+        return results(self.store, sender, test_addresses(env["TEST_EMAILS"]))
 
     def close(self, body):
         case = self._case(body)
@@ -442,6 +456,10 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
                 self.reply(200, {**mail.info(), "public": bool(public)})
             elif path == "/api/agent":
                 self.reply(200, cases.info())
+            elif path == "/results":
+                self.reply(200, RESULTS_PAGE.read_bytes(), "text/html")
+            elif path == "/api/results":
+                self.reply(200, {**cases.results(), "public": bool(public)})
             else:
                 self.reply(404, {"error": "Not found."})
 
