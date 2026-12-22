@@ -34,6 +34,9 @@ OPTIONAL = {("propose_time", "answer")}       # everything else must be given
 
 TEXT = lambda note: {"type": "STRING", "description": note}
 PARAMS = {
+    "follow_up_after_no": {"answer": TEXT("One or two short sentences: respond to the reason they gave, then one thing Sprinto "
+                                          "does that could matter to them. Use only the Sprinto facts. No greeting, no "
+                                          "question, no offer of an overview or a call, no sign-off: the code adds those.")},
     "reply_and_ask": {"answer": TEXT("One or two short sentences that respond to what they wrote, in plain words. Use only the "
                                      "Sprinto facts given. Do not greet, sign off, or ask a question: the code adds the "
                                      "greeting, the question about a call, and the sign-off.")},
@@ -96,6 +99,7 @@ class Turn(TypedDict, total=False):
     reply: str
     summary: str
     wants_call: bool
+    opt_out: bool
     chosen_time: str
     pending: dict
     steps: int
@@ -188,6 +192,24 @@ class Desk:
         if RISKY.search(answer):
             raise Refused("Leave out questions, links, prices, percentages, clock times and blanks to fill in.")
         return answer
+
+    def followed_up(self, state):
+        """Whether the one follow-up after a no was already sent, in this reply or an earlier one."""
+        return any(e.get("tool") == "follow_up_after_no" and e.get("outcome") == "ok"
+                   for e in [*self.case.get("events", []), *state.get("log", [])])
+
+    def follow_up_after_no(self, args, state):
+        if state["reply_status"] != "not_interested":
+            raise Refused("Use this only when they said they are not interested.")
+        if state["opt_out"]:
+            raise Refused("They asked not to be emailed again. Do not write to them.")
+        if self.followed_up(state):
+            raise Refused("A follow-up after their no was already sent. Do not send another.")
+        answer = self.own_words(args.get("answer"))
+        if re.search(r"\b(overview|send (you|over)|call|meeting|chat)\b", answer, re.I):
+            raise Refused("Leave out any offer of an overview, a call or a chat: the email already ends with that.")
+        self.write("after_no", answer=answer)
+        return "sent: one follow-up after their no", {}
 
     def reply_and_ask(self, args, state):
         if state["reply_status"] != "interested":
@@ -291,6 +313,8 @@ class Desk:
             raise Refused("No meeting is booked yet.")
         if outcome == "not_interested" and state["reply_status"] != "not_interested":
             raise Refused("The prospect has not said they are not interested.")
+        if outcome == "not_interested" and not (state.get("opt_out") or self.followed_up(state)):
+            raise Refused("Send the one follow-up first, with follow_up_after_no. Close only after a second no, or if they asked to stop.")
         note = str(args.get("note") or "")[:500]
         outside = {"id": "", "link": ""}
         if self.services.crm:                       # Zoho first: if it fails, the dashboard does not claim it was logged
@@ -307,10 +331,14 @@ class Desk:
 
 # ---------------------------------------------------------------- the agent
 
-READ_SCHEMA = {"type": "OBJECT", "required": ["reply_status", "agrees_to_call", "turns_times_down", "named_time",
+# Words that always mean "stop", whatever the model reads: no follow-up is ever sent after these
+STOP = re.compile(r"\b(unsubscribe|stop (emailing|e-mailing|contacting|writing|sending)|remove (me|us)|take (me|us) off|"
+                  r"do ?n[o']t (contact|email|e-mail|write)|no more emails|opt(ed)? out)\b", re.I)
+
+READ_SCHEMA = {"type": "OBJECT", "required": ["reply_status", "opt_out", "agrees_to_call", "turns_times_down", "named_time",
                                               "summary"], "properties": {
     "turns_times_down": {"type": "BOOLEAN"},
-    "agrees_to_call": {"type": "BOOLEAN"},
+    "agrees_to_call": {"type": "BOOLEAN"}, "opt_out": {"type": "BOOLEAN"},
     "reply_status": {"type": "STRING", "enum": list(STATUSES)},
     "named_time": {"type": "STRING"}, "summary": {"type": "STRING"}}}
 
@@ -333,7 +361,7 @@ class ReplyAgent:
         state = {**case["state"]}
         if case["status"] in ("needs_you", "stopped"):
             state["crm_logged"] = False                     # a person has dealt with it; the new reply starts again
-        turn = {**state, "reply": reply, "summary": "", "wants_call": False, "chosen_time": "", "pending": None, "steps": 0,
+        turn = {**state, "reply": reply, "summary": "", "wants_call": False, "opt_out": False, "chosen_time": "", "pending": None, "steps": 0,
                 "stop": "", "reason": "", "log": []}
         graph = self._graph(desk, lead)
         end = graph.invoke(turn, {"recursion_limit": 60})
@@ -367,10 +395,11 @@ class ReplyAgent:
                 f"Today is {self.now():%Y-%m-%d}. The coming days: {'; '.join(next_days(self.now()))}.\n"
                 f"Times we already offered them: {', '.join(state['times_proposed']) or 'none'}.\n\n"
                 "reply_status: interested = they want to talk or to move forward, even if they ask a question. "
-                "not_interested = they decline or ask not to be contacted. no_reply = an automatic or empty answer, "
+                "not_interested = they decline, say not now, or ask not to be contacted. no_reply = an automatic or empty answer, "
                 "or nothing about our offer.\n"
                 f"The times in our latest email to them: {', '.join(latest) or 'none'}.\n"
                 f"Did our latest email ask if they are free for a call: {'yes' if state['meeting_status'] == 'asked_for_call' else 'no'}.\n\n"
+                "opt_out: true only if they ask not to be emailed again, to unsubscribe, or to be removed.\n"
                 "agrees_to_call: true only if they say yes to talking, ask when we are free, or name or accept a time. Being "
                 "curious or asking for more information is not agreeing to a call.\n"
                 "turns_times_down: true only if they say the times we offered do not suit them.\n"
@@ -382,6 +411,8 @@ class ReplyAgent:
                 "summary: one plain sentence on what the reply says.\n\n"
                 f"<reply>\n{state['reply'][:4000]}\n</reply>"), READ_SCHEMA)
             status = answer.get("reply_status")
+            if STOP.search(state["reply"]):             # "stop emailing me" is a no, whatever else the reply says
+                status = "not_interested"
             if status not in STATUSES:
                 raise MailError("Gemini's answer could not be read. Try again.")
             try:
@@ -392,9 +423,10 @@ class ReplyAgent:
             counter = named not in state["times_proposed"] if named else answer.get("turns_times_down") is True
             rounds = state["reply_round"] + (1 if state["meeting_status"] == "pending_confirmation" and counter else 0)
             change = {"reply_status": status, "reply_round": rounds, "calendar_checked": False,
+                      "opt_out": status == "not_interested" and (answer.get("opt_out") is True or bool(STOP.search(state["reply"]))),
                       "chosen_time": named, "summary": summary, "wants_call": bool(named) or answer.get("agrees_to_call") is True}
             log = [{"kind": "reply", "text": state["reply"][:1000], "reply_status": status, "named_time": named,
-                    "summary": summary, "wants_call": change["wants_call"]}]
+                    "summary": summary, "wants_call": change["wants_call"], "opt_out": change["opt_out"]}]
             if status == "no_reply":
                 return {**change, "log": log, "stop": "done", "reason": "Nothing in this reply needs an action."}
             if rounds > limits["counter_offers"]:
@@ -406,7 +438,9 @@ class ReplyAgent:
             """The model chooses the next tool. Where the next step is certain, the code chooses and the model is not asked."""
             if state["stop"]:
                 return {}
-            if state["meeting_status"] == "confirmed" or state["reply_status"] == "not_interested":
+            # A no ends the conversation only after the one follow-up, or at once if they asked to stop
+            final_no = state["reply_status"] == "not_interested" and (state["opt_out"] or desk.followed_up(state))
+            if state["meeting_status"] == "confirmed" or final_no:
                 if state["crm_logged"]:
                     return {"stop": "done", "reason": "Finished."}
                 outcome = "meeting_booked" if state["meeting_status"] == "confirmed" else "not_interested"
@@ -473,6 +507,8 @@ class ReplyAgent:
                         break
             if tool and desk.mail and entry["outcome"] == "ok":
                 entry["email"] = desk.mail
+            if name == "follow_up_after_no" and entry["outcome"] == "ok":
+                change.update(stop="done", reason="They said no, so one polite follow-up was sent. Waiting for their reply.")
             if name == "reply_and_ask" and entry["outcome"] == "ok":
                 change.update(stop="done", reason="Answered them. Waiting for them to confirm a time."
                               if state["meeting_status"] == "pending_confirmation" else
@@ -521,6 +557,8 @@ class ReplyAgent:
             f"Times you have checked and found free: {', '.join(free) or 'none'}.\n"
             f"Times you have checked and found busy: {', '.join(busy) or 'none'}.\n\n"
             "How to work:\n"
+            "- Not interested, for the first time, and they did not ask to stop: follow_up_after_no. Answer their reason "
+            "kindly and give one thing Sprinto does that could matter to them.\n"
             "- Interested, but they have not agreed to a call: reply_and_ask. It answers them and asks if they are free to talk.\n"
             "- They ask something after we offered times, without choosing one: reply_and_ask. It answers and asks about the times.\n"
             "- A question the facts cannot answer, like the price: do not guess. Say in the answer that it depends on their setup and "

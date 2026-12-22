@@ -139,7 +139,7 @@ body:not([data-view=companies]) main.wrap{margin-top:0}body:not([data-view=compa
 .lr-co .meter{width:180px;display:inline-block;vertical-align:middle;margin:0 8px 0 0}
 .lr-co li.quiet{color:var(--soft)}
 @media(prefers-reduced-motion:no-preference){.lr-co li.fresh{animation:lrin .35s ease-out}@keyframes lrin{from{opacity:0;transform:translateY(4px)}}}
-.stages{list-style:none;display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:0 0 16px;padding:18px 16px}
+.stages{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin:0 0 16px;padding:18px 16px}
 .stages li{position:relative;text-align:center;font-size:13.5px;line-height:1.3;color:var(--soft)}
 .stages i{position:relative;z-index:1;display:grid;place-items:center;width:28px;height:28px;margin:0 auto 6px;border-radius:50%;border:2px solid #cdc7c9;background:#fff;font-style:normal;font-size:13px;font-weight:600}
 .stages li+li::before{content:"";position:absolute;top:13px;right:calc(50% + 18px);width:calc(100% - 30px);height:2px;background:#dcd7d9}
@@ -694,7 +694,7 @@ $('drafts').addEventListener('click', e => { const b = e.target.closest('[data-i
 // ---------------------------------------------------------------- replies and meetings
 let agent = {cases: [], sendable: [], bookings: [], crm: [], tools: [], limits: {}, calendar: {}, ready: false, test_emails: []}, caseId = null, agentBusy = false;
 // What a prospect might write next, for each stage of the conversation
-const LATER = ['Not interested, please stop emailing.', 'What does it cost for 50 employees?'];
+const LATER = ['Not right now, we already use another tool.', 'Please stop emailing me.', 'What does it cost for 50 employees?'];
 const samples = c => ({asked_for_call: ['Yes, I am free to talk.', 'Does Thursday at 4 work?', ...LATER],
   pending_confirmation: ['Yes, that works. Please book it.', 'None of those work for me. Anything next week?', ...LATER]})[c?.state.meeting_status]
   || ['Interesting. How does Sprinto work?', 'Happy to talk, when are you free?', ...LATER];
@@ -745,7 +745,7 @@ function drawAgent() {
     const b = $('casebanner');
     const text = c.status === 'needs_you' ? `Needs you: ${c.reason}` : c.status === 'stopped' ? `The agent stopped: ${c.reason} Fix that, then paste the next reply to carry on.`
       : c.status === 'booked' ? `Meeting booked for ${slot(agent.bookings.findLast(x => x.case_id === c.id)?.starts_at ?? '')}. Nothing more to do.`
-      : c.status === 'closed' ? (c.reason === 'Closed by you.' ? 'You closed this case.' : 'They said no. It is logged and closed.') : '';
+      : c.status === 'closed' ? (c.reason === 'Closed by you.' ? 'You closed this case.' : (c.events.findLast(e => e.kind === 'reply')?.opt_out ? 'They asked to stop, so no more emails go to them. It is logged and closed.' : 'They said no twice, after one polite follow-up. It is logged and closed.')) : '';
     b.hidden = !text; b.textContent = text;
     b.className = `banner ${c.status === 'booked' ? 'good' : c.status === 'needs_you' || c.status === 'stopped' ? 'warn' : 'stop'}`;
     $('replybox').hidden = done;
@@ -765,6 +765,14 @@ function agentButtons() {
 function drawStages(c) {
   $('stages').hidden = !c;
   if (!c) return;
+  const followed = c.events.some(e => e.tool === 'follow_up_after_no' && e.outcome === 'ok');
+  if (c.state.reply_status === 'not_interested' || followed && c.state.meeting_status === 'unscheduled') {
+    const stopped = c.events.findLast(e => e.kind === 'reply')?.opt_out;
+    const no = ['They said no', stopped ? 'They asked to stop: no more emails' : 'One polite follow-up sent', c.status === 'closed' ? 'Closed and logged in the CRM' : 'Waiting for their answer'];
+    const at = c.status === 'closed' ? 3 : followed ? 2 : 1;
+    $('stages').innerHTML = no.map((t, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"><i>${i < at ? '✓' : i + 1}</i><span>${t}</span></li>`).join('');
+    return;
+  }
   const done = {unscheduled: 0, asked_for_call: 2, pending_confirmation: 5, confirmed: 7}[c.state.meeting_status] ?? 0;
   const asked = c.events.some(e => e.tool === 'reply_and_ask' && e.outcome === 'ok'), over = c.status === 'closed';
   $('stages').innerHTML = STAGES.map((t, i) => `<li class="${i < done ? 'done' : i === done && !over ? 'now' : ''}"${i === done && !over ? ' aria-current="step"' : ''}><i>${i < done ? '✓' : i + 1}</i><span>${i === 1 && done > 2 && !asked ? 'No need to ask, they offered to talk' : t}</span></li>`).join('');
@@ -793,6 +801,7 @@ function step(e) {
   if (fail) return ['failed', `${esc(e.tool)} failed after ${e.tries} ${e.tries === 1 ? 'try' : 'tries'}. ${e.outcome === 'abort' ? 'The agent stopped.' : e.outcome === 'escalate' ? 'It is handed to you.' : 'It carried on without it.'}`, code];
   const text = {
     check_calendar: () => `Checked ${slot(a.date)}: ${esc(e.result)}`,
+    follow_up_after_no: () => `They said no, so it sent one polite follow-up${retried}`,
     reply_and_ask: () => `Answered them and asked if they are free for a call${retried}`,
     propose_time: () => `Emailed ${(a.times || []).length === 1 ? 'this free time and asked them to confirm' : 'these free times and asked them to pick'}${retried}: ${(a.times || []).map(slot).join(', ')}`,
     book_meeting: () => `Booked ${slot(a.date)} in your calendar and emailed the confirmation${retried}`,
@@ -813,7 +822,7 @@ function drawTrace(c) {
   box.innerHTML = (first ? letter('Your first email', first, 'us') : '') + turns.map(t => {
     const events = c.events.filter(e => e.turn === t);
     return `<div class="turn"><h4>Reply ${t}, ${when(events[0].at)}</h4>${events.map(e => {
-      if (e.kind === 'reply') return letter('They wrote', {body: e.text}, 'them') + `<ul class="steps"><li class="reply">Read as ${read[e.reply_status]}${e.wants_call ? ', and willing to talk' : ''}${e.named_time ? `. Time: ${slot(e.named_time)}` : ''}<code>${esc(e.summary)}</code></li></ul>`;
+      if (e.kind === 'reply') return letter('They wrote', {body: e.text}, 'them') + `<ul class="steps"><li class="reply">Read as ${read[e.reply_status]}${e.opt_out ? ', and they asked to stop' : ''}${e.wants_call ? ', and willing to talk' : ''}${e.named_time ? `. Time: ${slot(e.named_time)}` : ''}<code>${esc(e.summary)}</code></li></ul>`;
       if (e.kind === 'note') return `<ul class="steps"><li><span class="soft">${esc(e.text)}</span></li></ul>`;
       const [kind, text, code] = step(e);
       return `<ul class="steps"><li class="${kind}">${text}<code>${esc(code)}</code></li></ul>${e.email ? letter('The agent emailed', e.email, 'us') : ''}`;

@@ -11,6 +11,11 @@ limits:
 # Decision 1: tools and their descriptions. The model sees only these four sentences, never the code.
 # Every description answers the same four questions: what it does, when to use it, when not to, what it returns.
 tools:
+  follow_up_after_no:
+    does: Emails one polite follow-up to a prospect who said no. It answers their reason in a sentence, gives one thing Sprinto does that could matter to them, and offers to send a short overview, with no pressure.
+    use_when: Use the first time a prospect says they are not interested, when they did not ask to stop being emailed.
+    dont_use: Do not use if they asked to stop, unsubscribe or be removed, if a follow-up was already sent, or if they are interested.
+    returns: "Returns: sent, after which the agent waits for their reply, or refused (with the reason)."
   reply_and_ask:
     does: Emails the prospect a short answer to what they wrote, and asks if they are free for a 30-minute call, or if a time already offered works.
     use_when: Use when the prospect is interested but has not yet agreed to talk, or asks something after times were offered without choosing one.
@@ -53,6 +58,10 @@ tools:
 # What to do: retry_then_skip, retry_then_escalate, retry_then_abort, skip, escalate, abort.
 #   skip = carry on without it   escalate = hand to a person   abort = stop the run
 failures:
+  follow_up_after_no:
+    depends: Nothing else needs it. A person can write it.
+    transient: {do: retry_then_escalate, retries: 3}
+    permanent: {do: escalate}
   reply_and_ask:
     depends: The conversation cannot go on until the prospect gets an answer. A person can write it.
     transient: {do: retry_then_escalate, retries: 3}
@@ -82,6 +91,16 @@ emails:
     Thanks for getting back to me. {answer}
 
     Are you free for a 30-minute call to talk it through?
+
+    {sender}
+  after_no: |
+    Hi {first},
+
+    Thanks for letting me know, I appreciate the reply.
+
+    {answer}
+
+    If it helps, I can send a short overview you can read whenever it suits you. And if the timing is simply wrong, no problem at all.
 
     {sender}
   ask_again: |
