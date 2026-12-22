@@ -10,6 +10,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import mail as mail_module
 from .agent import ReplyAgent, Services, describe_tools, load_agent_rules, new_state
 from .contacts import Hunter
 from .extract import SPARE_MODEL, WRITER_MODEL, Gemini, GeminiError
@@ -17,7 +18,7 @@ from .failures import Permanent, Transient
 from .feedback import change_share, most_similar, role_of, weekly
 from .google import Gmail, Google, GoogleCalendar
 from .mail import (ADDRESS, MailError, check_recipient, clean_email, draft_email, facts_about, load_email_rules, score_email,
-                   send_email, test_addresses)
+                   send_email, recipients)
 from .pipeline import Pipeline
 from .qualify import PHRASES
 from .results import results
@@ -142,7 +143,7 @@ class Mail:
         env, loop, drafts = self.env(), load_email_rules()["feedback_loop"], self.store.drafts()
         decided = [d for d in drafts if d["decided_at"]]
         return {"drafting": self.ai(env) is not None, "sending": Google.of(env).connected or bool(env["RESEND_API_KEY"]),
-                "test_emails": test_addresses(env["TEST_EMAILS"]), "flag_above": loop["flag_above"],
+                "test_emails": recipients(env), "flag_above": loop["flag_above"],
                 "weekly": weekly(decided, loop["min_outputs"], loop["flag_above"]),
                 "drafts": [{k: v for k, v in d.items() if k not in ("vector", "context")} for d in drafts]}
 
@@ -191,7 +192,7 @@ class Mail:
         is_open = draft["outcome"] == "open"            # once sent, the text is final
         subject, text = (clean_email(body.get("subject"), body.get("body")) if is_open
                          else (draft["subject"], draft["body"]))
-        to = str(body.get("to") or next(iter(test_addresses(self.env()["TEST_EMAILS"])), "")).strip().lower()
+        to = str(body.get("to") or next(iter(recipients(self.env())), "")).strip().lower()
         if any(s["to"] == to for s in draft["sent"]):
             raise MailError("This email was already sent to that address.")
         made = self.send_mail(self.env(), to, subject, text, [x["domain"] for x in self.store.leads()])
@@ -257,7 +258,7 @@ class Cases:
 
     def info(self):
         env, cases = self.env(), self.store.cases()
-        mine, used = test_addresses(env["TEST_EMAILS"]), {(c["draft_id"], c["sent_to"]) for c in cases}
+        mine, used = recipients(env), {(c["draft_id"], c["sent_to"]) for c in cases}
         sendable = [{"draft_id": d["id"], "domain": d["domain"], "company": d["company"], "subject": d["subject"],
                      "to": s["to"]} for d in self.store.drafts() for s in d["sent"]
                     if s["to"] in mine and (d["id"], s["to"]) not in used]
@@ -286,8 +287,8 @@ class Cases:
         draft = next((d for d in self.store.drafts() if d["id"] == body.get("draft_id")), None)
         if not draft or not any(s["to"] == to for s in draft["sent"]):
             raise MailError("Pick an email you have sent.")
-        if to not in test_addresses(self.env()["TEST_EMAILS"]):
-            raise MailError("That address is not in TEST_EMAILS in the .env file, so the agent will not write to it.")
+        if to not in recipients(self.env()):
+            raise MailError("The agent may not write to that address.")
         if any(c["draft_id"] == draft["id"] and c["sent_to"] == to for c in self.store.cases()):
             raise MailError("That email already has a case.")
         lead = next(iter(self.store.leads({draft["domain"]})), None)
@@ -364,8 +365,8 @@ class Cases:
             return
         error, old = "", datetime.now(timezone.utc) - timedelta(hours=self.rules["limits"]["silent_hours"])
         for case in self.store.cases():
-            if case["status"] not in ("waiting", "needs_you", "stopped"):
-                continue
+            if case["status"] not in ("waiting", "needs_you", "stopped") or case["sent_to"] not in recipients(self.env()):
+                continue                        # finished, or an old test to another address
             try:
                 with self.busy:
                     found = self.inbox({"case_id": case["id"]})["found"]
@@ -393,7 +394,7 @@ class Cases:
             sender = Gmail(google).address() if google.can_send() else sender
         except (Transient, Permanent):
             pass
-        return results(self.store, sender, test_addresses(env["TEST_EMAILS"]))
+        return results(self.store, sender, recipients(env))
 
     def close(self, body):
         case = self._case(body)
@@ -421,6 +422,8 @@ class Limits:
 
 def hide(address):
     """'brad@tailscale.com' -> 'br•••@tailscale.com', for the public link."""
+    if address.lower() == mail_module.RECIPIENT:
+        return address                                  # not a person's address: it belongs to the demo
     name, _, domain = str(address).partition("@")
     return f"{name[:2]}•••@{domain}" if domain else address
 

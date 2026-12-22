@@ -22,6 +22,7 @@ from scraper.store import Store
 from scraper.web import Page, Response
 
 SITES = Path(__file__).parent / "sites"
+REAL_RECIPIENT, mail.RECIPIENT = mail.RECIPIENT, ""        # most tests write to made-up addresses
 RULES = load_rules()
 
 
@@ -863,7 +864,7 @@ class Replies(Base):
         self.assertEqual(self.cases.info()["sendable"], [])
         self.store.save_send(1, "fitco.com", "old@address.com", "s", "b")           # no longer one of your test addresses
         self.assertEqual(self.cases.info()["sendable"], [])
-        with self.assertRaisesRegex(mail.MailError, "TEST_EMAILS"):
+        with self.assertRaisesRegex(mail.MailError, "may not write"):
             self.cases.do("start", {"draft_id": 1, "to": "old@address.com"})
         for body in ({"case_id": 9, "reply": "x"}, {"case_id": self.id, "reply": "  "}):
             with self.assertRaises(mail.MailError):
@@ -1177,6 +1178,39 @@ class MorePasses(Base):
         rules = agent.load_agent_rules()
         for name, text in rules["emails"].items():
             self.assertIn("{company}", text, name)
+
+
+class OneInbox(Automatic):
+    """Every email goes to the one address written in the code."""
+
+    def setUp(self):
+        mail.RECIPIENT = REAL_RECIPIENT
+        self.addCleanup(setattr, mail, "RECIPIENT", "")
+        super().setUp()
+
+    test_from_a_website_to_a_booked_meeting = test_a_busy_model_leaves_the_reply_for_the_next_look = test_silence_is_handed_to_a_person = None
+
+    def test_nothing_can_send_anywhere_else(self):
+        self.assertEqual(REAL_RECIPIENT, "info@dayoneconsulting.in")
+        d, = self.store.drafts()
+        send = lambda **more: self.mail.do("send", {"domain": "fitco.com", "draft_id": d["id"], "subject": d["subject"], "body": d["body"], **more})
+        for to in ("me@gmail.com", "sec@fitco.com", "someone@dayoneconsulting.in"):
+            with self.assertRaisesRegex(mail.MailError, "only sends to info@dayoneconsulting.in", msg=to):
+                send(to=to)
+        self.assertEqual(self.box.sent, [])
+        send()
+        self.assertEqual([x[0] for x in self.box.sent], ["info@dayoneconsulting.in"])
+        self.assertEqual(self.cases.results()["counters"]["sent"], 1)
+        with self.assertRaisesRegex(mail.MailError, "Gmail may not send"):          # never falls back to another sender
+            mail.send_email({**self.env, "SENDER_NAME": "G"}, "info@dayoneconsulting.in", "s", "b", [])
+
+    def test_old_test_chats_stay_off_the_page_and_are_not_answered(self):
+        self.store.save_send(1, "fitco.com", "me@gmail.com", "s", "b", {"id": "x", "thread": "OLD", "last": ""})
+        self.store.save_case({"domain": "fitco.com", "name": "Fitco"}, 1, "me@gmail.com", "s", agent.new_state())
+        self.box.write("Yes, book it")
+        self.cases.watch_once()
+        r = self.cases.results()
+        self.assertEqual((self.ai.asked, r["conversations"], r["counters"]["sent"], r["counters"]["replies"]), ([], [], 0, 0))
 
 
 class ResultsPage(Automatic):

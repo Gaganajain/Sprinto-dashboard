@@ -198,7 +198,7 @@ class Gmail:
     def replies(self, sent_to, subject, since, seen=(), other_threads=()):
         """New replies from sent_to with this subject that started a conversation of their own, oldest first."""
         q = f'from:{sent_to} subject:"{subject.replace(chr(34), "")}" after:{int(since)}'
-        listed = self.g.api("GET", f"{GMAIL}/messages", params={"q": q, "maxResults": 10}).json().get("messages") or []
+        listed = self.g.api("GET", f"{GMAIL}/messages", params={"q": q, "maxResults": 10, "includeSpamTrash": "true"}).json().get("messages") or []
         found = []
         for item in listed:
             if item["id"] in seen or item.get("threadId") in other_threads:

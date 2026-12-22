@@ -26,6 +26,10 @@ Hunter searches count against your monthly quota. A good fit uses one, or two if
 
 Click **Find companies**, choosing how many to check (3, 5 or 10). They come from this week's funding news; "Check a company I name" takes a website instead. The box that opens shows every step as it happens: the news it read, each company and its website, every page it opens, each piece of proof with its quote and points, the score against the 50 needed, the decision, the Hunter.io search and the person found, and the email Gemini drafted. A page read that takes Gemini more than 25 seconds moves to a backup model, then to the keyword rules, so the run never stalls.
 
+## Who gets the emails
+
+Every email and calendar invite goes to `info@dayoneconsulting.in`, written in the code (`RECIPIENT` in `scraper/mail.py`). Any other address is refused, companies are never emailed, and emails only leave from your own Gmail. Earlier tests to other addresses stay in the database but off the page.
+
 ## The dashboard
 
 One page, updated live: 1 ICP-fit companies (and **Find companies**), 2 review and send, 3 counters, 4 conversations with the full email chain, 5 the agent's reading of the last reply with the exact words that decided it, 6 an action log, 7 meetings, 8 the disagreement score (two independent models each rate how interested the reply sounds, 0 to 100; the score is the gap: 0 = same, 1 = opposite, review line 0.5). **More details** opens `/details`: every company checked, email scores, and the agent's tools and retry table.

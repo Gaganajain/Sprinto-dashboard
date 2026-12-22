@@ -13,6 +13,9 @@ from .feedback import as_examples
 from .google import Gmail, Google
 from .rules import ROOT, is_under
 
+# Every email and invite goes here and nowhere else. No setting and no button can change it.
+RECIPIENT = "info@dayoneconsulting.in"
+
 ADDRESS = re.compile(r"[^@\s,;<>\"]+@(?:[a-z0-9-]+\.)+[a-z]{2,24}", re.I)
 BLANK = re.compile(r"\[[^\]\n]{2,40}\]|\{\{?[^}\n]{2,40}\}")
 
@@ -223,14 +226,21 @@ def send_email(env, to, subject, body, lead_domains, thread=None):
         raise MailError(str(e), transient=True) from None
     except Permanent as e:
         raise MailError(str(e)) from None
+    if RECIPIENT:                                   # the prospect answers only your Gmail, so never send from another address
+        raise MailError("Gmail may not send yet. Run scripts/google_login.py again and tick every box.")
     return send_test(env, to, subject, body, lead_domains)
 
 
+def recipients(env):
+    """The only addresses this app may write to."""
+    return [RECIPIENT] if RECIPIENT else test_addresses(env["TEST_EMAILS"])
+
+
 def check_recipient(env, to, lead_domains):
-    """Returns the address if it is one of your own, and raises MailError for any other."""
+    """Returns the address if this app may write to it, and raises MailError for any other."""
     to = str(to or "").strip().lower()
-    if to not in test_addresses(env["TEST_EMAILS"]):
-        raise MailError("This can only be sent to your own test addresses.")
+    if to not in recipients(env):
+        raise MailError(f"This app only sends to {RECIPIENT}." if RECIPIENT else "This can only be sent to your own test addresses.")
     if any(is_under(to.split("@")[1], d) for d in lead_domains):
         raise MailError("That address belongs to a company on your list, so it was not sent.")
     return to

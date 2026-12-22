@@ -43,7 +43,10 @@ def sources(lead):
 def results(store, sender, recipients):
     leads = store.leads()
     by_domain = {x["domain"]: x for x in leads}
-    drafts, cases, bookings = store.drafts(), store.cases(), store.bookings()
+    # Only what went to the address in use: earlier tests to other addresses stay in the database, off this page
+    drafts = [{**d, "sent": [s for s in d["sent"] if s["to"] in recipients]} for d in store.drafts()]
+    cases = [c for c in store.cases() if c["sent_to"] in recipients]
+    bookings = [b for b in store.bookings() if b["case_id"] in {c["id"] for c in cases}]
     by_draft = {d["id"]: d for d in drafts}
 
     companies = [{"name": x["name"], "domain": x["domain"], "why": x["reason"], "sources": sources(x),
@@ -51,7 +54,7 @@ def results(store, sender, recipients):
                   "found_by": x["contact_source"] or ""} for x in leads if x["status"] == "fit"]
     review = [{"id": d["id"], "domain": d["domain"], "company": d["company"], "subject": d["subject"], "body": d["body"]}
               for d in drafts if d["outcome"] == "open"]
-    drafted = {d["domain"] for d in drafts if d["outcome"] != "rejected"}
+    drafted = {d["domain"] for d in drafts if d["outcome"] == "open" or d["sent"]}
     undrafted = [{"name": c["name"], "domain": c["domain"]} for c in companies if c["domain"] not in drafted]
 
     log, conversations, readings, chart, waits = [], [], [], [], []
