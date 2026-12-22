@@ -408,7 +408,9 @@ $('csv').addEventListener('click', () => {
 
 const panel = show => { $('panel').hidden = !show; $('open').setAttribute('aria-expanded', show); (show ? $('sites') : $('open')).focus(); };
 const problem = text => { $('problem').textContent = text; $('problem').hidden = !text; };
-$('open').addEventListener('click', () => panel($('panel').hidden));
+$('open').addEventListener('click', () => {      // the form lives in step 1, so go there first
+  if (document.body.dataset.view !== 'companies') { go('companies'); panel(true); } else panel($('panel').hidden);
+});
 $('close').addEventListener('click', () => panel(false));
 $('check').addEventListener('click', () => start({sites: $('sites').value.split(/[\s,]+/).filter(Boolean), news: false}));
 $('news').addEventListener('click', () => start({sites: [], news: true, limit: +$('howmany').value}));
