@@ -7,7 +7,7 @@ from urllib.parse import urljoin, urlsplit
 from .contacts import find_contact
 from .extract import extract
 from .qualify import MAYBE_ANOTHER, NOT_ENOUGH_PROOF, TOO_LITTLE_TEXT, TRUST_UNREADABLE, UNREACHABLE, page_value, points, qualify
-from .rules import host_of, is_under
+from .rules import clean_domain, host_of, is_under
 from .sources import find_website, funding_news, headline_matches, open_home
 from .web import Page
 
@@ -296,7 +296,7 @@ class Pipeline:
                 self.say(company=c["name"], domain=domain, step="found", url=c["news"]["url"],
                          text=f"{c['name']} raised a {ROUNDS.get(c['funding_round'])}. Its website: {domain}" + (f" ({note})" if note else ""))
                 jobs.append({"domain": domain, "name": c["name"], "home": home, "note": note,
-                             "unsure": bool(note) and not headline_matches(c["news"]["title"], c["name"], home),
+                             "unsure": domain != clean_domain(c.get("link") or "") and not headline_matches(c["news"]["title"], c["name"], home),
                              "funding_round": c["funding_round"], "news": c["news"]})
         return jobs
 

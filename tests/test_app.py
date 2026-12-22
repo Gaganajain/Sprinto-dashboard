@@ -207,6 +207,15 @@ def extract_yaml(path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+class RightCompany(unittest.TestCase):
+    def test_the_homepage_must_fit_the_news_story(self):
+        page = lambda text: Page("home", "https://augment.co", text=text)
+        story = "Augment Raises $100 Million in Series B Funding Led by Generation Investment Management"
+        for text, same in (("Augment AI works wherever you work", False), ("Augment raises $100M to automate freight", True),
+                           ("We announced our Series B", True)):
+            self.assertEqual(sources.headline_matches(story, "Augment", page(text)), same, text)
+
+
 class ClassTable(unittest.TestCase):
     """The good-fit rules of the course: Series A to C, business software, no certificate yet, about 50 to 200 people."""
 

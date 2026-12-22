@@ -197,7 +197,11 @@ capital ventures venture partners growth valuation startup company help helps ex
 
 
 def headline_matches(headline, name, home):
-    """Does the homepage share a telling word with the headline, besides the company's name?"""
+    """Does the homepage announce the same round or amount, or share a telling word with the headline besides the name?"""
+    squash = lambda t: re.sub(r"\s?million\b", "m", t.lower())
+    told = re.findall(r"series [a-e]\b|[$€£]\s?\d[\d.,]*m\b", squash(headline))
+    if any(t in squash(home.text) for t in told):
+        return True
     words = set(re.findall(r"[a-z]{4,}", headline.lower())) - FUNDING_WORDS - set(re.findall(r"[a-z]+", name.lower()))
     return bool(words & set(re.findall(r"[a-z]{4,}", home.text.lower())))
 

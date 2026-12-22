@@ -127,7 +127,7 @@ class Mail:
 
     def draft_for_fits(self, domains, progress=lambda **kw: None):
         """Writes a first draft for every new good fit, so it is waiting for you to read. It never sends anything."""
-        had = {d["domain"] for d in self.store.drafts()}
+        had, failed = {d["domain"] for d in self.store.drafts()}, 0
         for lead in [x for x in self.store.leads(set(domains)) if x["status"] == "fit" and x["domain"] not in had]:
             progress(stage="drafting", current=lead["name"])
             try:
@@ -138,7 +138,9 @@ class Mail:
                                 "text": f"Gemini wrote the email: \"{d['subject']}\". It waits in step 2 for you to read and send."})
             except MailError as e:
                 log(f"No draft for {lead['name']} yet: {e}")
-                return
+                failed += 1
+                if failed == 2:                         # one slow answer is bad luck; two mean Gemini is busy
+                    return
 
     def info(self):
         env, loop, drafts = self.env(), load_email_rules()["feedback_loop"], self.store.drafts()
