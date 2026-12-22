@@ -47,7 +47,9 @@ main.wrap{position:relative;margin-top:-58px;padding-bottom:72px}
 .panel{padding:24px;margin-bottom:16px;scroll-margin-top:90px}
 .panel label{font-weight:600}
 textarea{display:block;width:100%;min-height:116px;margin:10px 0 16px;padding:12px 16px;border:1px solid #cdc7c9;border-radius:12px;background:#f8fbff;resize:vertical}
-.actions{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center}.plain-wrap{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}.plain-wrap select{margin:0 4px;padding:2px 6px;border-radius:8px;border:1px solid #cdc7c9;background:#fff}.actions .close{margin-left:auto}
+.actions{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center}.rubric{margin:0 0 18px;padding:0;list-style:none;display:grid;gap:6px;font-size:14.5px}.rubric li{display:grid;grid-template-columns:110px 1fr;gap:10px}.rubric b{font-weight:600;color:var(--mulberry)}
+.own summary{cursor:pointer;color:var(--mulberry);font-weight:500}.own .secondary{margin-top:2px}
+.plain-wrap{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}.plain-wrap select{margin:0 4px;padding:2px 6px;border-radius:8px;border:1px solid #cdc7c9;background:#fff}.actions .close{margin-left:auto}
 .message{margin-top:14px}.bad{color:#b3261e}
 .progress{padding:16px 24px;margin-bottom:16px}
 .track{height:5px;border-radius:3px;background:var(--sky);margin-top:10px;overflow:hidden}
@@ -181,7 +183,7 @@ details.chart summary{cursor:pointer;font-size:20px;font-weight:500;letter-spaci
   .lead{display:grid;grid-template-columns:1fr auto;gap:8px 12px;padding:16px 18px;border-bottom:1px solid var(--line)}
   .lead td{padding:0;border:0;width:auto}.lead .c-email,.lead .c-why{grid-column:1/-1}.lead .date{display:none}
   .lead.blank .c-email{display:none}
-.lr-count{grid-template-columns:repeat(3,1fr)}.lr-co li{grid-template-columns:1fr;gap:0}
+.lr-count{grid-template-columns:repeat(3,1fr)}.rubric li{grid-template-columns:1fr;gap:0}.lr-co li{grid-template-columns:1fr;gap:0}
   .desk{grid-template-columns:minmax(0,1fr)}.desk>.card,.chart{padding:18px}#mail,#agent{margin-top:48px}.facts{grid-template-columns:minmax(0,1fr)}.row{flex-wrap:wrap}.stages{grid-template-columns:1fr;gap:8px}.stages li{display:flex;align-items:center;gap:10px;text-align:left}.stages i{margin:0;flex:none}.stages li+li::before{display:none}
   .drafts table{display:table}.drafts tbody{display:table-row-group}.drafts .wide{display:none}.drafts td,.drafts th{padding:10px 6px}
   .more,.more td{display:block}.more dl{grid-template-columns:1fr;gap:2px}.more dd{margin-bottom:12px}
@@ -205,15 +207,26 @@ details.chart summary{cursor:pointer;font-size:20px;font-weight:500;letter-spaci
   </div>
 </div></header>
 <main class="wrap">
-  <section class="card panel v1" id="panel" hidden>
-    <label for="sites">Paste company websites, one per line</label>
-    <textarea id="sites" placeholder="acme.com" spellcheck="false"></textarea>
+  <section class="card panel v1" id="panel" hidden aria-labelledby="findtitle">
+    <h2 id="findtitle" style="font-size:24px">Let the agent find companies</h2>
+    <p class="soft" style="margin:6px 0 16px;max-width:72ch">It searches this week's funding news on TechCrunch and Google News for software companies that raised a Series A to C. It checks each one against your rubric, quoting its own website as proof, keeps the good fits, and finds the right person to email with Hunter.io.</p>
+    <ul class="rubric">
+      <li><b>Stage 1</b> raised a Series A to C (+15), and sells software to businesses (required, +10)</li>
+      <li><b>Stage 2</b> working towards SOC 2 or ISO 27001 (+30), hiring for security (+25), sells to large companies (+20), hiring enterprise sales (+15), mentions SOC 2, ISO or GDPR (+10), has a security or trust page (+10)</li>
+      <li><b>Rules out</b> consumer apps, non-software, public or late-stage companies, other compliance vendors</li>
+      <li><b>Good fit</b> 50 points or more, with at least 2 signals</li>
+      <li><b>Who to email</b> compliance or security owner first, then head of engineering, then CEO or founder</li>
+    </ul>
     <div class="actions">
-      <button class="primary" id="check">Check these websites</button>
-      <span class="plain-wrap">or <button class="plain" id="news">find companies in this week's funding news</button>
-        <label class="small soft" style="font-weight:400">checking <select id="howmany" aria-label="How many companies to check"><option>3</option><option selected>5</option><option>10</option></select> companies</label></span>
+      <button class="primary" id="news">Find companies</button>
+      <label class="small soft" style="font-weight:400">Check <select id="howmany" aria-label="How many companies to check"><option>3</option><option selected>5</option><option>10</option></select> companies from the news</label>
       <button class="secondary close" id="close">Close</button>
     </div>
+    <details class="own" style="margin-top:18px"><summary>Or check a company you already have in mind</summary>
+      <label for="sites" class="small" style="display:block;margin-top:12px">Its website, one per line</label>
+      <textarea id="sites" placeholder="acme.com" spellcheck="false" style="min-height:80px"></textarea>
+      <button class="secondary" id="check">Check these websites</button>
+    </details>
     <p class="message bad" id="problem" role="alert" hidden></p>
   </section>
 
@@ -406,7 +419,7 @@ $('csv').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 
-const panel = show => { $('panel').hidden = !show; $('open').setAttribute('aria-expanded', show); (show ? $('sites') : $('open')).focus(); };
+const panel = show => { $('panel').hidden = !show; $('open').setAttribute('aria-expanded', show); (show ? $('news') : $('open')).focus(); };
 const problem = text => { $('problem').textContent = text; $('problem').hidden = !text; };
 $('open').addEventListener('click', () => {      // the form lives in step 1, so go there first
   if (document.body.dataset.view !== 'companies') { go('companies'); panel(true); } else panel($('panel').hidden);
