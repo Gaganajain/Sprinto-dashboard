@@ -75,7 +75,8 @@ def results(store, sender, recipients):
                             "text": f"Read {case['company']}'s reply: {LABEL_NAMES[label]}"})
                 if reply.get("disagreement") is not None:
                     chart.append({"value": reply["disagreement"], "company": case["company"], "agent": LABEL_NAMES[label],
-                                  "second": LABEL_NAMES.get(reply.get("second_label"), "")})
+                                  "second": LABEL_NAMES.get(reply.get("second_label"), ""), "same": label == reply.get("second_label"),
+                                  "agent_interest": reply.get("interest"), "second_interest": reply.get("second_interest")})
             emails = [e for e in events if e.get("email")]
             for e in emails:
                 chain.append({"who": "agent", "at": e["at"], "subject": e["email"]["subject"], "body": e["email"]["body"]})

@@ -810,9 +810,12 @@ class Replies(Base):
 
     def test_the_agent_has_a_step_limit_and_a_limit_on_counter_offers(self):
         times = [f"2026-12-22T{h}:00" for h in (10, 12, 14, 15, 16, 17)] + [f"2026-12-24T{h}:00" for h in (10, 12, 14, 15)]
-        case = self.reply(ASKS[1], script=self.asked_for(*times))
+        case = self.reply("Tell me more", agrees=False, script=self.asked_for(*times))
         self.assertEqual((len(self.steps(case)), case["status"]), (8, "needs_you"))
         self.assertIn("8 steps", case["reason"])
+        self.store.save_turn(self.id, agent.new_state(), "waiting", "", [])
+        case = self.reply(ASKS[1], script=self.asked_for(*times))           # they want a call, so they still get an answer
+        self.assertEqual((self.steps(case)[-1], case["status"], len(self.resend.sent)), (("propose_time", "ok"), "waiting", 1))
         self.store.save_turn(self.id, {**agent.new_state(), "reply_round": 3, "meeting_status": "pending_confirmation"},
                              "waiting", "", [])
         case = self.reply("Still no.", down=True)
@@ -829,6 +832,13 @@ class Replies(Base):
         self.reply(ASKS[0], named=THU3, script=twice)
         self.assertEqual(self.steps(), [("check_calendar", "ok"), ("propose_time", "ok")])
         self.assertEqual(self.reply("Yes", named=THU3, script=list(twice))["status"], "booked")
+
+    def test_a_model_stuck_on_a_busy_time_still_answers_with_the_nearest_free_ones(self):
+        self.offer("2026-12-23T16:00")
+        case = self.reply("Can we do 3 instead?", named=WED3, down=True, script=self.asked_for(WED3, WED3))
+        self.assertEqual(self.steps(case)[-2:], [("check_calendar", "ok"), ("propose_time", "ok")])
+        self.assertEqual(case["state"]["times_proposed"][1:], ["2026-12-23T14:00", "2026-12-23T14:30"])     # 15:00 is class, 16:00 was offered
+        self.assertIn("I'm not free on Wed 23 Dec, 3:00 PM IST", self.resend.sent[0]["json"]["text"])
 
     def test_a_question_after_times_were_offered_is_answered_and_is_not_a_counter_offer(self):
         self.offer()
@@ -1175,11 +1185,11 @@ class ResultsPage(Automatic):
     def test_every_section_is_filled_from_a_real_conversation(self):
         checker = AgentAi()
         checker.read = {"label": "hesitant"}
-        checker.ask = lambda prompt, schema, **o: {"label": "hesitant"} if "label" in schema["properties"] and len(schema["properties"]) == 1 else {}
+        checker.ask = lambda prompt, schema, **o: {"label": "hesitant", "interest": 30}
         d, = self.store.drafts()
         self.mail.do("send", {"domain": "fitco.com", "draft_id": d["id"], "subject": d["subject"], "body": d["body"]})
         self.box.write("We have looked at a few tools. How is this different?")
-        self.ai.read = {"reply_status": "interested", "label": "needs_more_info", "label_reason": "They ask how it differs.",
+        self.ai.read = {"reply_status": "interested", "label": "needs_more_info", "interest": 55, "label_reason": "They ask how it differs.",
                         "deciding_words": "How is this different?", "agrees_to_call": False, "named_time": "", "summary": "x"}
         self.ai.script = [("reply_and_ask", {"answer": "Sprinto connects to your tools and collects the evidence."})]
         original = agent.ReplyAgent.__init__
@@ -1201,7 +1211,8 @@ class ResultsPage(Automatic):
         conv, = r["conversations"]
         self.assertEqual(([m["who"] for m in conv["chain"]], conv["label"]), (["agent", "prospect", "agent"], "Needs more info"))
         self.assertEqual(r["readings"][0]["words"], "How is this different?")
-        self.assertEqual(r["disagreement"]["points"][0]["value"], 0.34)                # needs more info against hesitant
+        self.assertEqual((r["disagreement"]["points"][0]["value"], r["disagreement"]["points"][0]["same"]), (0.25, False))
+        self.assertEqual(agent.second_reading("interested", None, {"label": "hesitant"})["disagreement"], 0.67)    # no ratings: labels
         self.assertEqual(r["log"][-1]["text"], "Sent the first email to Fitco")
         self.assertEqual([f["count"] for f in r["funnel"]], [2, 1, 1, 1, 1, 0])
 

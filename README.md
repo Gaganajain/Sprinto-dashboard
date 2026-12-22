@@ -28,7 +28,7 @@ Click **Find companies**, choosing how many to check (3, 5 or 10). They come fro
 
 ## The dashboard
 
-One page, updated live: 1 ICP-fit companies (and **Find companies**), 2 review and send, 3 counters, 4 conversations with the full email chain, 5 the agent's reading of the last reply with the exact words that decided it, 6 an action log, 7 meetings, 8 the disagreement score (a second, independent model labels each reply too: 0 = same, 1 = opposite, review line 0.5). **More details** opens `/details`: every company checked, email scores, and the agent's tools and retry table.
+One page, updated live: 1 ICP-fit companies (and **Find companies**), 2 review and send, 3 counters, 4 conversations with the full email chain, 5 the agent's reading of the last reply with the exact words that decided it, 6 an action log, 7 meetings, 8 the disagreement score (two independent models each rate how interested the reply sounds, 0 to 100; the score is the gap: 0 = same, 1 = opposite, review line 0.5). **More details** opens `/details`: every company checked, email scores, and the agent's tools and retry table.
 
 ## Emails and the feedback loop
 
@@ -75,7 +75,7 @@ Four kinds of reply. Yes: the conversation below. No: one polite follow-up that 
 
 The conversation: they reply; the agent answers and asks if they are free for a call; they say yes; it checks your calendar and emails a free time; they confirm; it books and emails the confirmation. It waits after every email. If they already offer to talk, it skips the asking. The server looks in Gmail every 4 seconds, with or without the page open. No reply for 48 hours hands the conversation to you.
 
-Gates the model cannot talk its way past, all in plain code: no times before they agree to a call; no booking until they accept a time that was emailed to them, and the calendar is checked again first; no busy, unchecked or repeated times; its own words may not include prices, links, clock times or questions; at most 8 actions per reply; after 3 turned-down offers it is yours. The model picks every tool. The code steps in only when the model asks for the same check twice.
+Gates the model cannot talk its way past, all in plain code: no times before they agree to a call; no booking until they accept a time that was emailed to them, and the calendar is checked again first; no busy, unchecked or repeated times; its own words may not include prices, links, clock times or questions; at most 8 actions per reply; after 3 turned-down offers it is yours. The model picks every tool. The code steps in only when the model goes round in circles: it then takes the step that follows, or offers the nearest free times, so a reply is never left unanswered.
 
 ### Connecting the real Google Calendar, Gmail and Zoho CRM
 
