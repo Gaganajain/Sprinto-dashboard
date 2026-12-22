@@ -74,15 +74,16 @@ class GeminiError(Exception):
     pass
 
 
-SPARE_MODEL = "gemini-3.1-flash-lite"         # used when the main model is busy or its free limit is reached
+SPARE_MODEL = "gemini-3.1-flash-lite"
+WRITER_MODEL = "gemini-3.5-flash-lite"         # writes and scores emails; the bigger models were often overloaded
 
 
 class Gemini:
     def __init__(self, key, model=""):
         self.key, self.model = key, model or "gemini-3.5-flash-lite"
 
-    def ask(self, prompt, schema, tries=3):
-        return self._patiently(lambda: self._ask(prompt, schema), tries)
+    def ask(self, prompt, schema, tries=3, temperature=0.1):
+        return self._patiently(lambda: self._ask(prompt, schema, temperature), tries)
 
     def choose(self, prompt, tools, tries=3):
         """The model picks one of the tools and says what to give it: returns (name, arguments)."""
@@ -100,13 +101,16 @@ class Gemini:
                 time.sleep(4 * (tries - left))
 
     def _generate(self, body):
-        for model in dict.fromkeys((self.model, SPARE_MODEL)):      # each model has its own free limit
+        models = list(dict.fromkeys((self.model, SPARE_MODEL)))     # each model has its own free limit
+        for model in models:
             try:
                 r = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                    headers={"x-goog-api-key": self.key}, timeout=60, json=body)
+                    headers={"x-goog-api-key": self.key}, timeout=90, json=body)
             except requests.RequestException as e:
-                raise GeminiError(type(e).__name__) from None
+                if model == models[-1]:
+                    raise GeminiError(type(e).__name__) from None
+                continue                                            # too slow or lost: the other model answers instead
             if r.status_code not in (429, 503):
                 break
         if r.status_code != 200:
@@ -120,9 +124,9 @@ class Gemini:
         except (KeyError, IndexError, TypeError, ValueError):
             raise GeminiError("unreadable answer") from None
 
-    def _ask(self, prompt, schema):
+    def _ask(self, prompt, schema, temperature=0.1):
         parts = self._generate({"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {
-            "temperature": 0.1, "responseMimeType": "application/json", "responseSchema": schema}})
+            "temperature": temperature, "responseMimeType": "application/json", "responseSchema": schema}})
         try:
             return json.loads("".join(p.get("text", "") for p in parts))
         except (TypeError, ValueError, AttributeError):

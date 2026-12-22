@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .agent import ReplyAgent, Services, describe_tools, load_agent_rules, new_state
 from .contacts import Hunter
-from .extract import Gemini, GeminiError
+from .extract import WRITER_MODEL, Gemini, GeminiError
 from .failures import Permanent, Transient
 from .feedback import change_share, most_similar, role_of, weekly
 from .google import Gmail, Google, GoogleCalendar
@@ -90,8 +90,13 @@ class Mail:
 
     def __init__(self, store, env=load_env, ai=None, send=send_email):
         self.store, self.env, self.send_mail, self.busy = store, env, send, threading.Lock()
-        self.ai = ai or (lambda env: Gemini(env["GEMINI_API_KEY"], env["GEMINI_MODEL"]) if env["GEMINI_API_KEY"] else None)
+        self.ai = ai or (lambda env: Gemini(env["GEMINI_API_KEY"], env.get("GEMINI_WRITER_MODEL") or WRITER_MODEL)
+                         if env["GEMINI_API_KEY"] else None)
         self.on_sent = lambda draft_id, to: None
+
+    def past(self, but=None):
+        """Every earlier email, as Gemini wrote it and as it was sent. A new email may not copy from them."""
+        return [t for d in self.store.drafts() if d["id"] != but for t in {d["ai_body"] or "", d["body"] or ""} if t]
 
     def draft_for_fits(self, domains, progress=lambda **kw: None):
         """Writes a first draft for every new good fit, so it is waiting for you to read. It never sends anything."""
@@ -135,7 +140,7 @@ class Mail:
         except GeminiError as e:
             log(f"Could not compare past emails by meaning ({e}); compared them by words")
         past = most_similar(context, vector, [d for d in drafts if d["decided_at"]], rules["feedback_loop"]["examples"])
-        subject, text = draft_email(ai, lead, role, rules, past, env["SENDER_NAME"], str(body.get("note") or ""))
+        subject, text = draft_email(ai, lead, role, rules, past, env["SENDER_NAME"], str(body.get("note") or ""), self.past())
         return {"id": self.store.save_draft(lead, role, subject, text, context, vector, [d["id"] for d in past])}
 
     def _draft(self, lead, body):
@@ -180,7 +185,7 @@ class Mail:
         if draft["outcome"] == "open":
             raise MailError("The score appears after you send the email.")
         self.store.set_score(draft["id"], *score_email(self.ai(self.env()), lead, draft["subject"], draft["body"],
-                                                       load_email_rules()))
+                                                       load_email_rules(), self.past(but=draft["id"])))
         return {"id": draft["id"]}
 
 

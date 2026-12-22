@@ -123,7 +123,7 @@ class Evidence(Base):
         page = Page("home", "https://x.com/", "<p>We offer “SSO” and\n audit logs.</p>")
 
         class LyingGemini:
-            def ask(self, prompt, schema):
+            def ask(self, prompt, schema, **options):
                 return [{"key": "compliance_gap", "present": True, "quote": "Our SOC 2 audit is underway", "url": page.url},
                         {"key": "enterprise_motion", "present": True, "quote": 'we offer "sso" and audit logs', "url": "https://evil.com"},
                         {"key": "trust_page", "present": True, "quote": "audit logs", "url": page.url},
@@ -149,7 +149,7 @@ class Evidence(Base):
 
     def test_falls_back_to_keywords_when_gemini_fails(self):
         class Broken:
-            def ask(self, prompt, schema):
+            def ask(self, prompt, schema, **options):
                 raise extract.GeminiError("HTTP 500")
         page = Page("home", "https://x.com/", "<p>Single sign-on included</p>")
         self.assertIn("enterprise_motion", extract.extract(page, RULES, Broken()))
@@ -328,6 +328,7 @@ class Api(Base):
         self.assertEqual(self.call("/api/run", {"sites": ["a.com"]}, {"Content-Type": "text/plain"})[0], 403)
 
 
+OPENING = "Fitco keeps every report in one place, so its customers can check its security in minutes. " * 2
 GOOD = "Hi Ann,\n\n" + "Fitco keeps its reports in one place. " * 10 + "\n\nWorth a chat?\n\nGagana"
 
 
@@ -342,10 +343,12 @@ class FakeAi:
             raise extract.GeminiError("HTTP 503")
         return [1.0, 0.0]
 
-    def ask(self, prompt, schema):
+    def ask(self, prompt, schema, **options):
         self.prompts.append(prompt)
         if "subject" in schema["properties"]:
-            return {"subject": "SOC 2 at Fitco", "body": self.bodies.pop(0) if self.bodies else GOOD}
+            return {"subject": "SOC 2 at Fitco", "opening": self.bodies.pop(0) if self.bodies else OPENING,
+                    "value": "Keeping audits current takes engineering time. Sprinto collects the evidence for you.",
+                    "ask": "Is keeping that up taking your team time this year?"}
         if self.mark is None:
             raise extract.GeminiError("HTTP 503 busy")
         return {k: {"score": self.mark, "reason": "Fine."} for k in schema["properties"]}
@@ -377,7 +380,9 @@ class Emails(Base):
     def do(self, action, **body):
         return self.mail.do(action, {"domain": "fitco.com", **body})
 
-    def send(self, draft_id, body=GOOD, to="me@gmail.com"):
+    def send(self, draft_id, body=None, to="me@gmail.com"):
+        """Sends the draft as Gemini wrote it, unless a different text is given."""
+        body = body or next(d for d in self.store.drafts() if d["id"] == draft_id)["ai_body"]
         return self.do("send", draft_id=draft_id, subject="SOC 2 at Fitco", body=body, to=to)
 
     def last(self):
@@ -392,11 +397,12 @@ class Emails(Base):
                          ("approved", 0, 83, "Compliance or security owner"))
 
     def test_both_versions_are_kept_when_you_edit(self):
-        self.send(self.do("draft")["id"], GOOD.replace("Worth a chat?", "Who looks after audits?"))
+        n = self.do("draft")["id"]
+        self.send(n, self.last()["ai_body"].replace("Is keeping that up taking your team time this year?", "Who looks after audits?"))
         d = self.last()
         self.assertEqual(d["outcome"], "edited")
         self.assertTrue(0 < d["change"] < 20, d["change"])
-        self.assertIn("Worth a chat?", d["ai_body"])
+        self.assertIn("Is keeping that up", d["ai_body"])
         self.assertIn("Who looks after audits?", d["body"])
 
     def test_past_decisions_reach_the_next_draft_after_the_fixed_rules(self):
@@ -440,7 +446,7 @@ class Emails(Base):
         self.assertEqual(feedback.change_share("a b", "x y"), 100)
 
     def test_a_draft_that_breaks_a_rule_is_written_again(self):
-        self.ai.bodies = ["Hi [Name], " + GOOD, GOOD]
+        self.ai.bodies = ["Hi [Name], " + OPENING, OPENING]
         self.do("draft")
         self.assertNotIn("[Name]", self.last()["ai_body"])
 
@@ -459,7 +465,7 @@ class Emails(Base):
         with self.assertRaisesRegex(mail.MailError, "already sent"):
             self.send(n, to="me@college.edu")
         self.send(n, body="changed later")                  # a second address gets the same text
-        self.assertEqual(self.resend.sent[1]["json"]["text"], GOOD)
+        self.assertEqual(self.resend.sent[1]["json"]["text"], self.last()["ai_body"])     # the text sent first, not the later change
 
     def test_a_failed_send_decides_nothing(self):
         n = self.do("draft")["id"]
@@ -499,10 +505,24 @@ class Emails(Base):
         self.assertEqual(sum(i["weight"] for i in rules["scoring"].values()) + rules["tidy"]["weight"], 100)
 
     def test_tidy_check_catches_blanks_and_pushy_words(self):
-        rules, body = mail.load_email_rules(), "word " * 80
+        rules, body = mail.load_email_rules(), "Hi Ann,\n\n" + "word " * 30 + "\n\n" + "word " * 30 + "\n\nYes?\n\nBest regards,\nG"
         self.assertEqual(mail.tidy_check("Hello there", body, rules)["points"], 15)
-        self.assertEqual(mail.tidy_check("Hello there", "Hi [Name], " + body, rules)["points"], 0)
+        self.assertEqual(mail.tidy_check("Hello there", body.replace("Hi Ann", "Hi [Name]"), rules)["points"], 0)
         self.assertEqual(mail.tidy_check("Act now", body, rules)["points"], 10)
+        self.assertEqual(mail.tidy_check("Hello", body.replace("\n\n", " "), rules)["points"], 10)     # one block of text
+        self.assertEqual(mail.tidy_check("Hello", body.replace("word word", "a seamless word", 1), rules)["points"], 10)
+
+    def test_the_layout_is_fixed_and_copying_is_caught(self):
+        rules = mail.load_email_rules()
+        subject, body = mail.assemble({"name": "Fitco", "contact_name": "Ann Lee"}, {"subject": "SOC 2 at Fitco",
+                                      "opening": "Fitco  ships fast.", "value": "Audits take time.", "ask": "Busy this year?"}, "Gagana")
+        self.assertEqual(body, "Hi Ann,\n\nFitco ships fast.\n\nAudits take time.\n\nBusy this year?\n\nBest regards,\nGagana")
+        self.assertEqual(mail.greeting({"name": "Fitco", "contact_name": None}), "Hi Fitco team,")
+        old = "Hi Bo,\n\nSince Acme handles patient scheduling, keeping those frameworks updated is vital for your customers.\n\nx\n\nBest regards,\nG"
+        new = old.replace("Acme", "Fitco").replace("Hi Bo", "Hi Ann")
+        self.assertIn("copies words", mail.tidy_check("s", new, rules, [old])["reason"])
+        said = "Hi Ann,\n\nIts AI agents connect to your tools, collect evidence and keep it compliant for you.\n\nx\n\nBest regards,\nG"
+        self.assertEqual(mail.copied(said, [said.replace("Ann", "Bo")], rules), "")          # Sprinto's own description is fine
 
     def test_one_email_at_a_time(self):
         with self.mail.busy, self.assertRaises(mail.MailError):
@@ -516,7 +536,7 @@ class AgentAi(FakeAi):
         super().__init__()
         self.read, self.script, self.asked, self.tool_lists = {}, [], [], []
 
-    def ask(self, prompt, schema):
+    def ask(self, prompt, schema, **options):
         if "reply_status" in schema["properties"]:
             self.prompts.append(prompt)
             return self.read

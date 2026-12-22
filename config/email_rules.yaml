@@ -8,14 +8,17 @@ sprinto_facts:
   - More than 4,000 customers use it.
 
 # Fixed rules. Gemini gets these every time, and past decisions can never change them.
+# The code puts the email together: "Hi <first name>," then the three parts, then "Best regards," and your name.
 writing_rules:
-  - Write 60 to 110 words in plain text, with a subject of 3 to 8 words.
-  - Open with something specific to this company, taken from its facts. Never open with "I hope you are well" or "I noticed your website".
-  - Give one reason this matters to a person in this role.
+  - Write like a thoughtful account executive writing to one person. Warm, clear and professional. Short sentences, active voice, correct grammar.
+  - "opening: one or two sentences about something specific and true about this company, said the way a person would say it. Do not list their facts, and do not start with: Since, I saw, I noticed, I came across, I hope."
+  - "value: one or two sentences on what this means for someone in their role, then one sentence, in your own words, on how Sprinto helps. Pick the one Sprinto fact that matters most to them; never paste the facts or list every framework."
+  - "ask: one short question that is easy to answer with a yes or no about their situation, such as whether keeping that up is taking their team time this year. Do not ask for a meeting yet. Nothing else."
+  - The whole email, without greeting and sign-off, is 45 to 100 words.
+  - "subject: 3 to 7 plain words about them, in sentence case. Never hype words like effortlessly, seamless, supercharge or unlock."
   - If the facts say the company already has SOC 2 or ISO 27001, never suggest it lacks it. Write about keeping it up or adding another framework.
   - Use only the facts given. Never invent a number, customer, meeting, or problem the company has.
-  - End with one small question that is easy to answer, then the sign-off.
-  - Sound like one person writing to another. No buzzwords, exclamation marks, links, or placeholders in brackets.
+  - No buzzwords, exclamation marks, links, or placeholders in brackets.
 
 feedback_loop:
   examples: 3         # how many similar past decisions Gemini sees
@@ -26,26 +29,32 @@ feedback_loop:
 scoring:
   personal:
     label: Personal to them
-    weight: 25
-    question: Does it use specific, true details about this company, so it could not be sent to anyone else?
+    weight: 20
+    question: Does it use specific, true details about this company, so it could not be sent to another company with the name changed? A template with the name swapped in scores 4 or less.
   value:
     label: Clear reason to care
-    weight: 25
-    question: Will a busy person in this role see quickly why this matters to them?
+    weight: 20
+    question: Will a busy person in this role see quickly why this matters to them? A pasted product description scores 5 or less.
+  professional:
+    label: Professional and well written
+    weight: 20
+    question: Does it read like a polished email from a professional? Correct grammar, natural sentences, warm but not salesy. Awkward or clumsy sentences, a wall of text, or stock sales phrases score 4 or less.
   truth:
     label: Nothing made up
-    weight: 20
+    weight: 15
     question: Is every claim about the company and about Sprinto supported by the facts given? Any invented claim scores 3 or less.
   ask:
     label: Easy next step
-    weight: 15
-    question: Does it end with exactly one small, clear request that is easy to say yes to?
+    weight: 10
+    question: Does it end with exactly one small, clear question that is easy to answer? A short question about their situation is ideal for a first email.
 
 # Checked by plain code, not AI. Each problem found takes points off these 15.
 tidy:
-  label: Short and tidy
+  label: Tidy and original
   weight: 15
-  min_words: 50
+  min_words: 55
   max_words: 130
   max_subject_chars: 60
   pushy_words: [guarantee, guaranteed, act now, limited time, free trial, 100%, urgent, risk-free, revolutionary, game-changing, synergy]
+  stock_phrases: [effortless, seamless, I hope this, I noticed, I came across, reach out, touch base, leverage, cutting-edge, best-in-class, peace of mind, I wanted to, just checking]
+  copy_words: 8      # this many words in a row also found in an earlier email counts as copying

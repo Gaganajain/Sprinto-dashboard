@@ -47,7 +47,7 @@ How each box of the feedback loop works:
 | Measure | One number per kind of person per week, the disagreement score: untouched is 0, edited is the share of words changed, rejected is 100. It is the average, shown once there are at least 3 emails, and flagged above 40 |
 | Rules | The fixed rules in `config/email_rules.yaml` always go first. Past decisions cannot change them, and the tidy checks are plain code |
 
-Sending also scores the email out of 100: Gemini judges 85 points (personal, reason to care, nothing made up, easy next step) and plain code judges the last 15 (length, blanks left in, pushy words). The numbers in the loop section of `config/email_rules.yaml` can be changed.
+Gemini writes the opening, the reason it matters, and one question; the code adds the greeting, the blank lines and the sign-off, so the layout never breaks. Sending also scores the email out of 100: Gemini judges 85 points (personal, reason to care, professional and well written, nothing made up, easy next step) and plain code judges the last 15 (length, layout, blanks left in, stock sales phrases, and copying 8 or more words from an earlier email). The numbers in the loop section of `config/email_rules.yaml` can be changed.
 
 Company facts and your emails are sent to Google (Gemini) and to Resend.
 
