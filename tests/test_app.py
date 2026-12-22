@@ -320,7 +320,8 @@ class Api(Base):
                 return e.code, e.read()
 
     def test_run_state_and_leads(self):
-        self.assertIn(b"Lead Dashboard", self.call("/")[1])
+        self.assertIn(b"Sprinto outreach agent", self.call("/")[1])
+        self.assertIn(b"Lead Dashboard", self.call("/details")[1])
         self.assertEqual(self.call("/api/run", {"sites": [], "news": False})[0], 400)
         self.assertEqual(self.call("/api/run", ["not a dict"])[0], 400)
         self.assertEqual(self.call("/api/run", {"sites": ["fitco.com", "jsonly.com"]})[0], 202)
@@ -1194,7 +1195,7 @@ class ResultsPage(Automatic):
         self.assertEqual(self.cases.watching["error"], "")
         r = self.cases.results()
         self.assertEqual([c["name"] for c in r["companies"]], ["Fitco"])
-        self.assertIsNone(r["review"])                                   # the one draft was sent
+        self.assertEqual(r["review"], [])                                 # the one draft was sent
         self.assertEqual((r["counters"]["sent"], r["counters"]["replies"], r["counters"]["meetings"]), (2, 1, 0))
         self.assertIsNotNone(r["counters"]["reply_seconds"])
         conv, = r["conversations"]

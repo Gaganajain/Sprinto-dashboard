@@ -49,12 +49,10 @@ def results(store, sender, recipients):
     companies = [{"name": x["name"], "domain": x["domain"], "why": x["reason"], "sources": sources(x),
                   "contact": x["contact_name"] or "", "title": x["contact_title"] or "", "email": x["email"] or "",
                   "found_by": x["contact_source"] or ""} for x in leads if x["status"] == "fit"]
-    waiting = [d for d in drafts if d["outcome"] == "open"]
-    review = None
-    if waiting:
-        d = waiting[0]
-        review = {"id": d["id"], "domain": d["domain"], "company": d["company"], "subject": d["subject"], "body": d["body"],
-                  "to": recipients[0] if recipients else ""}
+    review = [{"id": d["id"], "domain": d["domain"], "company": d["company"], "subject": d["subject"], "body": d["body"]}
+              for d in drafts if d["outcome"] == "open"]
+    drafted = {d["domain"] for d in drafts if d["outcome"] != "rejected"}
+    undrafted = [{"name": c["name"], "domain": c["domain"]} for c in companies if c["domain"] not in drafted]
 
     log, conversations, readings, chart, waits = [], [], [], [], []
     for d in drafts:
@@ -118,7 +116,8 @@ def results(store, sender, recipients):
               ("Emailed", len({d["domain"] for d in drafts if d["sent"]})),
               ("Replied", sum(1 for c in cases if any(e["kind"] == "reply" for e in c["events"]))),
               ("Interested", interested), ("Meetings booked", len({b["case_id"] for b in bookings}))]
-    return {"sender": sender, "funnel": [{"stage": a, "count": b} for a, b in funnel], "recipients": recipients, "companies": companies, "review": review,
+    return {"sender": sender, "funnel": [{"stage": a, "count": b} for a, b in funnel], "recipients": recipients, "companies": companies, "checked": len(leads),
+            "review": review, "undrafted": undrafted,
             "counters": {"sent": sum(len(d["sent"]) for d in drafts) + agent_emails, "replies": replies,
                          "meetings": len(bookings), "reply_seconds": round(sum(waits) / len(waits)) if waits else None},
             "conversations": conversations, "readings": readings, "log": log[:60], "meetings": meetings,

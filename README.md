@@ -24,11 +24,11 @@ Hunter searches count against your monthly quota. A good fit uses one, or two if
 
 ## Watch it work
 
-Click **+ Find new leads**, then paste websites or use this week's funding news, choosing how many companies to check (3, 5 or 10). "Watch the agent work" shows every step as it happens: the news it read, each company and its website, every page it opens, each piece of proof with its quote and points, the score against the 50 needed, the decision, the Hunter.io search and the person found, and the email Gemini drafted. A page read that takes Gemini more than 25 seconds moves to a backup model, then to the keyword rules, so the run never stalls.
+Click **Find companies**, choosing how many to check (3, 5 or 10). They come from this week's funding news; "Check a company I name" takes a website instead. The box that opens shows every step as it happens: the news it read, each company and its website, every page it opens, each piece of proof with its quote and points, the score against the 50 needed, the decision, the Hunter.io search and the person found, and the email Gemini drafted. A page read that takes Gemini more than 25 seconds moves to a backup model, then to the keyword rules, so the run never stalls.
 
-## Results page
+## The dashboard
 
-The **Results** button (top right) opens `/results`: one screen that updates every 3 seconds. ICP-fit companies with their sources and contacts; the next email to review and send; counters (emails sent, replies, meetings, average time from a reply arriving to the agent's answer) and a funnel from companies checked to meetings booked; every conversation with its full email chain; the agent's reading of the last reply (label, reason, and the exact words that decided it, checked to be really in the reply); an action log, including replies it deliberately did not answer; meetings; and the disagreement score: a second, independent model labels each reply too, and the score is how far apart the two readings are (0 = same, 1 = opposite, review line 0.5).
+One page, updated live: 1 ICP-fit companies (and **Find companies**), 2 review and send, 3 counters, 4 conversations with the full email chain, 5 the agent's reading of the last reply with the exact words that decided it, 6 an action log, 7 meetings, 8 the disagreement score (a second, independent model labels each reply too: 0 = same, 1 = opposite, review line 0.5). **More details** opens `/details`: every company checked, email scores, and the agent's tools and retry table.
 
 ## Emails and the feedback loop
 

@@ -31,7 +31,7 @@ from .zoho import Zoho
 PORT = int(os.environ.get("PORT") or 8765)
 DB = Path(os.environ.get("DATA_DIR") or ROOT / "data") / "leads.db"
 PAGE = ROOT / "web" / "index.html"
-RESULTS_PAGE = ROOT / "web" / "results.html"
+HOME = ROOT / "web" / "home.html"          # the one-page dashboard; PAGE is the detailed view behind "More details"
 
 
 def log(message):
@@ -466,7 +466,9 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
             path = self.path.split("?")[0]
             if not self.is_local():
                 self.reply(403, {"error": "Open this page at localhost."})
-            elif path == "/":
+            elif path in ("/", "/results"):
+                self.reply(200, HOME.read_bytes(), "text/html")
+            elif path == "/details":
                 self.reply(200, PAGE.read_bytes(), "text/html")
             elif path == "/api/state":
                 self.reply(200, runner.snapshot())
@@ -476,8 +478,6 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
                 self.reply(200, {**mail.info(), "public": bool(public)})
             elif path == "/api/agent":
                 self.reply(200, cases.info())
-            elif path == "/results":
-                self.reply(200, RESULTS_PAGE.read_bytes(), "text/html")
             elif path == "/api/results":
                 self.reply(200, {**cases.results(), "public": bool(public)})
             else:
