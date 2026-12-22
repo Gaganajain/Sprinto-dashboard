@@ -88,7 +88,7 @@ emails:
   ask: |
     Hi {first},
 
-    Thanks for getting back to me. {answer}
+    Thanks for getting back to me about compliance at {company}. {answer}
 
     Are you free for a 30-minute call to talk it through?
 
@@ -96,7 +96,7 @@ emails:
   after_no: |
     Hi {first},
 
-    Thanks for letting me know, I appreciate the reply.
+    Thanks for letting me know where {company} stands, I appreciate the reply.
 
     {answer}
 
@@ -108,13 +108,13 @@ emails:
 
     {answer}
 
-    Does one of the times I sent work for you? If not, tell me what does and I will check my calendar.
+    Does one of the times I sent work for a call about {company}? If not, tell me what does and I will check my calendar.
 
     {sender}
   one_time: |
     Hi {first},
 
-    {answer}{when} is free on my side. Shall I book it for a 30-minute call?
+    {answer}{when} is free on my side. Shall I book it for a 30-minute call about {company}?
 
     Reply yes and I will confirm it, or tell me what suits you better.
 
@@ -122,7 +122,7 @@ emails:
   proposal: |
     Hi {first},
 
-    {answer}{opening} I checked my calendar and these times are free for a 30-minute call:
+    {answer}{opening} I checked my calendar and these times are free for a 30-minute call about {company}:
 
     {times}
 
@@ -132,7 +132,7 @@ emails:
   invite: |
     Hi {first},
 
-    That is booked: {when}, for 30 minutes. I have put it in my calendar.{link}
+    That is booked: {when}, a 30-minute call about compliance at {company}. I have put it in my calendar.{link}
 
     Looking forward to it.
 

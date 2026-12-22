@@ -182,7 +182,8 @@ class Desk:
 
     def write(self, template, **words):
         self.deliver(f"Re: {self.case['subject']}",
-                     self.rules["emails"][template].format(first=self.first_name(), sender=self.sender, **words).strip())
+                     self.rules["emails"][template].format(first=self.first_name(), sender=self.sender,
+                                                                          company=self.lead["name"], **words).strip())
 
     def first_name(self):
         return (self.lead.get("contact_name") or "there").split()[0]

@@ -46,6 +46,9 @@ def build_pipeline(store, ai=True):
     return Pipeline(Web(), load_rules(), store, hunter, gemini, log)
 
 
+MIN_FITS, EXTRA_PASSES = 3, 2           # at least 3 good fits; at most 2 more passes to find them
+
+
 class Runner:
     """Runs one batch at a time in the background and reports how far it is."""
 
@@ -76,6 +79,23 @@ class Runner:
         error = ""
         try:
             found = self.build(self.store, ai).run(sites, news, limit, self._progress)
+            # The shortlist needs at least 3 good fits. With fewer, the agent checks more companies from the news by itself
+            for again in range(2, 2 + EXTRA_PASSES):
+                fits = len([x for x in self.store.leads(set(found)) if x["status"] == "fit"]) if news else \
+                    len([x for x in self.store.leads() if x["status"] == "fit"])
+                if fits >= MIN_FITS:
+                    break
+                self._progress(event={"step": "news", "text": f"{fits} good fit{'' if fits == 1 else 's'} so far, and the shortlist "
+                                                              f"needs {MIN_FITS}. Checking more companies from the news (pass {again})."})
+                try:
+                    more = self.build(self.store, ai).run((), True, limit, self._progress)
+                except Exception as e:                  # the companies already found are kept
+                    self._progress(event={"step": "news", "text": f"Could not check more companies: {e}"})
+                    break
+                if not more:
+                    self._progress(event={"step": "news", "text": "No more new companies in this week's news to check."})
+                    break
+                found += more
             if self.after:
                 self.after(found, self._progress)
         except Exception as e:
@@ -358,7 +378,7 @@ class Cases:
                 error = "Something went wrong while answering a reply. It will be tried again."
         self.watching = {"on": True, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "error": error}
 
-    def watch(self, every=8):
+    def watch(self, every=4):
         while True:
             try:
                 self.watch_once()

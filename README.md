@@ -73,7 +73,7 @@ Under "Replies and meetings" on the dashboard. Pick an email you sent, paste wha
 
 Four kinds of reply. Yes: the conversation below. No: one polite follow-up that answers their reason and offers a short overview; a second no closes it and is logged in the CRM. "Stop emailing me", "unsubscribe" or "remove me": no more emails, closed and logged, whatever the model thinks (plain code checks these words). No reply: nothing is sent; after 48 hours it is handed to you.
 
-The conversation: they reply; the agent answers and asks if they are free for a call; they say yes; it checks your calendar and emails a free time; they confirm; it books and emails the confirmation. It waits after every email. If they already offer to talk, it skips the asking. The server looks in Gmail every 8 seconds, with or without the page open. No reply for 48 hours hands the conversation to you.
+The conversation: they reply; the agent answers and asks if they are free for a call; they say yes; it checks your calendar and emails a free time; they confirm; it books and emails the confirmation. It waits after every email. If they already offer to talk, it skips the asking. The server looks in Gmail every 4 seconds, with or without the page open. No reply for 48 hours hands the conversation to you.
 
 Gates the model cannot talk its way past, all in plain code: no times before they agree to a call; no booking until they accept a time that was emailed to them, and the calendar is checked again first; no busy, unchecked or repeated times; its own words may not include prices, links, clock times or questions; at most 8 actions per reply; after 3 turned-down offers it is yours. The model picks every tool. The code steps in only when the model asks for the same check twice.
 

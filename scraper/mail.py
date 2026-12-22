@@ -107,7 +107,7 @@ def draft_email(ai, lead, role, rules, examples=(), sender="", note="", past=())
     for _ in range(3):                              # plain code checks each try; at most two more chances to fix it
         answer = ask_gemini(ai, prompt + problem, DRAFT_SCHEMA)
         email = assemble(lead, answer, sender)
-        check = tidy_check(*email, rules, past, facts_about(lead))
+        check = tidy_check(*email, rules, past, facts_about(lead), lead["name"])
         if best is None or check["points"] > best_check["points"]:
             best, best_check = email, check
         if check["points"] == check["out_of"]:
@@ -133,7 +133,7 @@ def copied(body, past, rules, facts=""):
     return next((run for text in past for run in sorted(own & _runs(text, size))), "")
 
 
-def tidy_check(subject, body, rules, past=(), facts=""):
+def tidy_check(subject, body, rules, past=(), facts="", company=""):
     """The part of the score that plain code can judge: length, layout, stock phrases, and copying."""
     t, problems, lost = rules["tidy"], [], 0
     lines = [x.strip() for x in body.strip().split("\n")]
@@ -150,6 +150,9 @@ def tidy_check(subject, body, rules, past=(), facts=""):
         problems.append("it needs a greeting line, short paragraphs with blank lines between them, and a sign-off")
         lost += 5
     both = f"{subject}\n{body}"
+    if company and not (company.lower() in subject.lower() and company.lower() in body.lower()):
+        problems.append(f"the subject and the message must both name {company}")
+        lost += 5
     if BLANK.search(both):
         problems.append("it still has a blank to fill in, like [Name]")
         lost += 15
@@ -196,7 +199,7 @@ def score_email(ai, lead, subject, body, rules, past=()):
         checks.append({"key": key, "label": item["label"], "out_of": item["weight"],
                        "points": round(max(0, min(10, value)) * item["weight"] / 10),
                        "reason": str(mark.get("reason") or "")[:400]})
-    checks.append(tidy_check(subject, body, rules, past, facts_about(lead)))
+    checks.append(tidy_check(subject, body, rules, past, facts_about(lead), lead["name"]))
     return sum(c["points"] for c in checks), checks
 
 

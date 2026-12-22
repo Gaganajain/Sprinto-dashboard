@@ -1131,6 +1131,43 @@ class PublicLink(Api):
         self.assertEqual(self.call("/api/reply", {"case_id": 1, "reply": "Yes"}, self.host)[0], 429)
 
 
+class MorePasses(Base):
+    """With fewer than 3 good fits, the agent checks more companies from the news by itself."""
+
+    def runner(self, batches):
+        test = self
+
+        class News(Pipeline):
+            def from_news(self, limit, progress):
+                return [{"domain": d} for d in (batches.pop(0) if batches else [])]
+        said = []
+        runner = Runner(self.store, lambda store, ai: News(FakeWeb(), RULES, store, FakeHunter([person("sec@fitco.com", "CISO")])))
+        runner._progress = lambda event=None, **kw: event and said.append(event["text"])
+        return runner, said
+
+    def test_a_second_pass_runs_until_the_shortlist_has_3_or_the_news_runs_out(self):
+        runner, said = self.runner([["jsonly.com"], ["fitco.com"], []])
+        runner._work([], True, 5, True)
+        passes = [t for t in said if "Checking more companies" in t]
+        self.assertEqual(len(passes), 2)
+        self.assertIn("0 good fits so far, and the shortlist needs 3", passes[0])
+        self.assertIn("No more new companies", said[-2])
+        self.assertEqual({x["domain"] for x in self.store.leads()}, {"jsonly.com", "fitco.com"})
+
+    def test_no_extra_pass_once_there_are_3(self):
+        runner, said = self.runner([["fitco.com"]])
+        for d in ("a.com", "b.com"):
+            self.store.save(1, {"domain": d, "name": d, "status": "fit", "score": 60, "reason": "x", "pages": [], "evidence": [],
+                                "decisions": [], "contact": None, "other_emails": []})
+        runner._work(["fitco.com"], False, 5, True)
+        self.assertFalse([t for t in said if "Checking more" in t])
+
+    def test_every_email_the_agent_writes_names_the_company(self):
+        rules = agent.load_agent_rules()
+        for name, text in rules["emails"].items():
+            self.assertIn("{company}", text, name)
+
+
 class ResultsPage(Automatic):
     """The one-screen results: every section is filled from what the agent really did."""
 
