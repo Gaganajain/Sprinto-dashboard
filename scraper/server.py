@@ -4,6 +4,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import shutil
+import sqlite3
 import sys
 import threading
 import time
@@ -484,16 +485,25 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
 
 
+def has_companies(path):
+    try:
+        with sqlite3.connect(path) as db:
+            return db.execute("SELECT COUNT(*) FROM companies").fetchone()[0] > 0
+    except sqlite3.Error:
+        return False
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     load_rules()                            # fail now, not mid-run, if the Evidence Map has a mistake
     DB.parent.mkdir(parents=True, exist_ok=True)
-    if not DB.exists() and (ROOT / "seed.db").exists():         # a new server starts with the companies already checked
-        shutil.copy(ROOT / "seed.db", DB)
+    seed = next((p for p in (DB.parent / "seed.db", ROOT / "seed.db") if p.exists()), None)
+    if seed and not has_companies(DB):                          # a new server starts with the companies already checked
+        shutil.copy(seed, DB)
     store = Store(DB)
     mail, cases = Mail(store), Cases(store)
     try:
-        server = Server(("0.0.0.0" if PUBLIC_HOST else "127.0.0.1", PORT),
+        server = Server(("0.0.0.0" if PUBLIC_HOST or os.environ.get("PORT") else "127.0.0.1", PORT),     # a host gives PORT
                         make_handler(store, Runner(store, after=mail.draft_for_fits), mail, cases))
     except OSError:
         sys.exit(f"The dashboard is already running: http://localhost:{PORT}. To restart it, press Ctrl+C in its window first.")
