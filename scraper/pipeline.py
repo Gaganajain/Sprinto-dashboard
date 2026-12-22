@@ -1,0 +1,229 @@
+"""The scraping loop: read a page, judge the evidence, and read another only if it could change the answer."""
+import json
+import re
+from urllib.parse import urljoin, urlsplit
+
+from .contacts import find_contact
+from .extract import extract
+from .qualify import MAYBE_ANOTHER, NOT_ENOUGH_PROOF, TOO_LITTLE_TEXT, UNREACHABLE, page_value, qualify
+from .rules import host_of, is_under
+from .sources import find_website, funding_news, headline_matches, open_home
+from .web import Page
+
+BOARDS = {
+    "greenhouse": r"(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io/(?:embed/job_board(?:/js)?\?for=)?([A-Za-z0-9_-]+)",
+    "lever": r"jobs\.lever\.co/([A-Za-z0-9_-]+)",
+    "ashby": r"jobs\.ashbyhq\.com/([A-Za-z0-9_.%-]+)",
+}
+BOARD_API = {
+    "greenhouse": ("https://boards-api.greenhouse.io/v1/boards/{}/jobs", "https://boards.greenhouse.io/{}"),
+    "lever": ("https://api.lever.co/v0/postings/{}?mode=json", "https://jobs.lever.co/{}"),
+    "ashby": ("https://api.ashbyhq.com/posting-api/job-board/{}", "https://jobs.ashbyhq.com/{}"),
+}
+
+
+def find_board(html):
+    for name, pattern in BOARDS.items():
+        for slug in re.findall(pattern, html.replace("\\/", "/")):
+            if slug not in ("embed", "api", "v1"):
+                return name, slug
+    return None
+
+
+def read_board(web, name, slug):
+    """Open roles as a page with one job title per line."""
+    api, public = (u.format(slug) for u in BOARD_API[name])
+    r = web.get(api, robots=False)          # a public API, made for programs
+    try:
+        data = json.loads(r.body) if r.ok else None
+    except ValueError:
+        data = None
+    if not data:
+        return None
+    jobs = data if isinstance(data, list) else data.get("jobs") or []
+    titles = [(j.get("title") or j.get("text") or "").strip() for j in jobs]
+    return Page("jobs", public, text="\n".join(dict.fromkeys(filter(None, titles)))) if any(titles) else None
+
+
+class Candidates:
+    """Pages we could read next: links found so far, then the usual addresses."""
+
+    def __init__(self, home, rules):
+        self.loop, self.home, self.site = rules["loop"], home, host_of(home.url)
+        self.rules, self.tried = rules, {home.url.rstrip("/")}
+        self.links, self.board = {k: [] for k in self.loop["page_priority"]}, None
+        self.add_links(home)
+
+    def add_links(self, page):
+        for url, text in page.links:
+            parts, host = urlsplit(url), host_of(url)
+            on_trust_host = any(t in host or t in parts.path for t in self.loop["trust_hosts"])
+            if on_trust_host:
+                kind = "trust"
+            elif is_under(host, self.site) and len(parts.path.strip("/").split("/")) <= 2 \
+                    and not re.search(r"/(?:blog|news|docs|changelog)/", parts.path):
+                where = f"{host.removesuffix(self.site)}{parts.path} {text}"
+                kind = next((k for k in self.loop["page_priority"]
+                             if self.loop["link_patterns"][k].search(where)), None)
+            else:
+                kind = None
+            if kind and url not in self.links[kind]:
+                self.links[kind].append(url)
+        if page.kind in ("careers", "jobs", "home") and not self.board:
+            self.board = find_board(page.html)
+
+    def next(self, evidence, read_kinds):
+        """(kind, url, guessed) of the page most likely to show something still missing."""
+        options = []
+        for order, kind in enumerate(self.loop["page_priority"]):
+            value = page_value(kind, evidence, self.rules)
+            if not value or kind in read_kinds:
+                continue
+            if kind == "jobs" and self.board:
+                options.append((-value, order, kind, "board", False))
+                continue
+            linked = [u for u in sorted(self.links[kind], key=len)[:2] if u.rstrip("/") not in self.tried]
+            guesses = [u for u in (urljoin(self.home.url, p) for p in self.loop["path_guesses"].get(kind, []))
+                       if u.rstrip("/") not in self.tried]
+            if linked:
+                options.append((-value, order, kind, linked[0], False))
+            elif guesses:
+                options.append((-value, order, kind, guesses[0], True))
+        # A page the site links to beats a guessed address
+        options.sort(key=lambda o: (o[4], o[0], o[1]))
+        return options[0][2:] if options else None
+
+
+class Pipeline:
+    def __init__(self, web, rules, store, hunter=None, gemini=None, log=lambda m: None):
+        self.web, self.rules, self.store = web, rules, store
+        self.hunter, self.gemini, self.log = hunter, gemini, log
+
+    def open_page(self, kind, url, candidates, pages):
+        """A useful new page, or None. Many sites answer any address with their homepage."""
+        if url == "board":
+            found, candidates.board = candidates.board, None
+            return read_board(self.web, *found)
+        candidates.tried.add(url.rstrip("/"))
+        r = self.web.get(url)
+        if not r.ok:
+            return None
+        candidates.tried.add(r.url.rstrip("/"))
+        home = candidates.home
+        if r.url.split("#")[0].rstrip("/") in {p.url.split("#")[0].rstrip("/") for p in pages}:
+            return None
+        page = Page(kind, r.url, r.body)
+        if page.body_text == home.body_text or re.search(r"\b404\b|not found", page.title, re.I):
+            return None
+        return page
+
+    def check(self, domain, name=None, home=None, funding_round=None, news=None, note="", unsure=False):
+        """Everything about one company, ready to store."""
+        result = {"domain": domain, "name": name or domain.split(".")[0].capitalize(), "status": "check", "score": 0,
+                  "reason": "", "note": note, "funding_round": funding_round, "news": news, "pages": [],
+                  "evidence": [], "decisions": [], "contact": None, "other_emails": []}
+
+        def decide(page, status, score, reason):
+            result["decisions"].append({"page": page, "status": status, "score": score, "reason": reason})
+            result.update(status=status, score=score, reason=reason)
+
+        if home is None:
+            home, error = open_home(self.web, domain)
+            if home is None:
+                self.log(f"{domain}: {error}")
+                decide("home", "check", 0, UNREACHABLE)
+                return result
+        if not name:
+            result["name"] = site_name(home, domain)
+        pages, evidence = [home], {}
+        candidates = Candidates(home, self.rules)
+        thin = len(home.body_text) < self.rules["loop"]["min_homepage_chars"]
+        if thin:
+            decide("home", "check", 0, TOO_LITTLE_TEXT)
+        while not thin:
+            page = pages[-1]
+            for key, proof in extract(page, self.rules, self.gemini, self.log).items():
+                evidence.setdefault(key, proof)
+            status, score, reason = qualify(evidence, funding_round, self.rules)
+            decide(page.kind, status, score, reason)
+            if status != "more":
+                break
+            page = None
+            while len(pages) <= self.rules["loop"]["max_extra_pages"] and not page:
+                option = candidates.next(evidence, {p.kind for p in pages})
+                if not option:
+                    break
+                page = self.open_page(option[0], option[1], candidates, pages)
+            if not page:            # nothing left to read, or the limit is reached
+                fallback = "check" if self.rules["loop"]["fallback_at_limit"] == "flag" else "drop"
+                decide("end", fallback, score, NOT_ENOUGH_PROOF)
+                break
+            pages.append(page)
+            candidates.add_links(page)
+
+        if unsure and result["status"] in ("fit", "drop"):
+            decide("end", "check", result["score"], MAYBE_ANOTHER)
+        bad = self.rules["disqualifiers"]
+        result["pages"] = [{"kind": p.kind, "url": p.url} for p in pages]
+        result["evidence"] = [{"key": k, "bad": k in bad, **v} for k, v in evidence.items()]
+        if result["status"] == "fit":
+            saved = self.store.saved_person(domain, self.rules["stage1"]["dedupe_window_days"])
+            contact, others = find_contact(domain, pages, self.rules, None if saved else self.hunter, host_of(home.url))
+            if saved:
+                others = list(dict.fromkeys(filter(None, [contact and contact["email"], *others])))
+                contact = saved
+            result["contact"], result["other_emails"] = contact, others
+        return result
+
+    def run(self, sites=(), news=False, limit=None, progress=lambda **kw: None):
+        """Check every company, saving each as it finishes. Returns the domains checked."""
+        run_id, done, error = self.store.start_run("news" if news else "list"), [], ""
+        try:
+            if news:
+                progress(stage="finding")
+                jobs = self.from_news(limit or self.rules["stage1"]["shortlist_size"], progress)
+            else:
+                jobs = [{"domain": d} for d in sites]
+            progress(stage="checking", total=len(jobs), current=None)
+            for job in jobs:
+                progress(current=job["domain"])
+                try:
+                    result = self.check(**job)
+                except Exception as e:      # one odd website must not lose the rest
+                    self.log(f"{job['domain']}: {e!r}")
+                    result = {"domain": job["domain"], "name": job.get("name") or job["domain"], "status": "check",
+                              "score": 0, "reason": UNREACHABLE, "news": job.get("news"), "pages": [], "evidence": [],
+                              "decisions": [], "contact": None, "other_emails": []}
+                self.store.save(run_id, result)
+                done.append(job["domain"])
+                progress(finished=job["domain"])
+            return done
+        except Exception as e:
+            error = str(e)
+            raise
+        finally:
+            self.store.finish_run(run_id, error)
+
+    def from_news(self, limit, progress):
+        days, jobs = self.rules["stage1"]["dedupe_window_days"], []
+        for c in funding_news(self.web, self.rules, self.store, self.gemini, self.log):
+            if len(jobs) >= limit:
+                break
+            progress(current=c["name"])
+            domain, home, note = find_website(self.web, c, self.hunter, self.rules["loop"]["min_homepage_chars"])
+            if not domain:
+                self.log(f"{c['name']}: {note}")
+            elif domain not in {j["domain"] for j in jobs} and not self.store.seen_recently(days, domain=domain):
+                jobs.append({"domain": domain, "name": c["name"], "home": home, "note": note,
+                             "unsure": bool(note) and not headline_matches(c["news"]["title"], c["name"], home),
+                             "funding_round": c["funding_round"], "news": c["news"]})
+        return jobs
+
+
+def site_name(home, domain):
+    """The company's own spelling of its name, if the page title contains it."""
+    stem = domain.split(".")[0]
+    for part in re.split(r"\s[|–—:·-]\s|[:|·]", home.title):
+        if re.sub(r"[^a-z0-9]", "", part.lower()) in (stem.replace("-", ""), domain.replace(".", "")):
+            return part.strip()
+    return stem.capitalize()

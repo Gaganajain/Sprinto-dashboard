@@ -1,0 +1,21 @@
+# Your calendar. check_calendar and book_meeting read this file, plus the meetings the agent has booked.
+# Change it any time: the agent reads it fresh on every reply. Write clock times in quotes, like "13:00".
+
+timezone_label: IST       # shown in the emails; every time here is your own local time
+timezone: Asia/Kolkata    # used when a real Google Calendar is connected
+utc_offset: "+05:30"      # the same time zone as a plain offset (India has no daylight saving)
+meeting_minutes: 30
+bookable_days: 30         # nothing further away than this can be booked
+
+working_hours:
+  days: [Mon, Tue, Wed, Thu, Fri]
+  from: "10:00"
+  to: "18:00"
+
+# Times you are not free. Use `days` for something that repeats, or `date` for one day only.
+# These are used only when Google Calendar is NOT connected. Once it is, your real calendar decides.
+busy:
+  - {days: [Mon, Tue, Wed, Thu, Fri], from: "13:00", to: "14:00", why: Lunch}
+  - {days: [Tue], from: "11:00", to: "12:00", why: Weekly team meeting}
+  - {days: [Wed], from: "15:00", to: "16:00", why: Class}
+  - {date: 2026-12-25, from: "10:00", to: "18:00", why: Holiday}

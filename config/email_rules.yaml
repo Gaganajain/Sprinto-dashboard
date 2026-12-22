@@ -1,0 +1,51 @@
+# How emails are written, learned from, and scored.
+
+# The only things an email may say about Sprinto. Taken from sprinto.com.
+sprinto_facts:
+  - Sprinto is compliance automation software for SaaS companies.
+  - Its AI agents connect to a company's tools, collect evidence and keep it compliant.
+  - It covers SOC 2, ISO 27001, HIPAA, GDPR and other frameworks.
+  - More than 4,000 customers use it.
+
+# Fixed rules. Gemini gets these every time, and past decisions can never change them.
+writing_rules:
+  - Write 60 to 110 words in plain text, with a subject of 3 to 8 words.
+  - Open with something specific to this company, taken from its facts. Never open with "I hope you are well" or "I noticed your website".
+  - Give one reason this matters to a person in this role.
+  - If the facts say the company already has SOC 2 or ISO 27001, never suggest it lacks it. Write about keeping it up or adding another framework.
+  - Use only the facts given. Never invent a number, customer, meeting, or problem the company has.
+  - End with one small question that is easy to answer, then the sign-off.
+  - Sound like one person writing to another. No buzzwords, exclamation marks, links, or placeholders in brackets.
+
+feedback_loop:
+  examples: 3         # how many similar past decisions Gemini sees
+  min_outputs: 3      # show the weekly disagreement score once there are this many drafts
+  flag_above: 40      # mark the score when it goes above this
+
+# Gemini scores these, 0 to 10 each. Weights add up to 85; the tidy check below gives the last 15.
+scoring:
+  personal:
+    label: Personal to them
+    weight: 25
+    question: Does it use specific, true details about this company, so it could not be sent to anyone else?
+  value:
+    label: Clear reason to care
+    weight: 25
+    question: Will a busy person in this role see quickly why this matters to them?
+  truth:
+    label: Nothing made up
+    weight: 20
+    question: Is every claim about the company and about Sprinto supported by the facts given? Any invented claim scores 3 or less.
+  ask:
+    label: Easy next step
+    weight: 15
+    question: Does it end with exactly one small, clear request that is easy to say yes to?
+
+# Checked by plain code, not AI. Each problem found takes points off these 15.
+tidy:
+  label: Short and tidy
+  weight: 15
+  min_words: 50
+  max_words: 130
+  max_subject_chars: 60
+  pushy_words: [guarantee, guaranteed, act now, limited time, free trial, 100%, urgent, risk-free, revolutionary, game-changing, synergy]

@@ -1,0 +1,125 @@
+# Lead Dashboard
+
+Checks whether a company is a good fit for Sprinto, using quotes from its own website, and finds who to email. Gemini drafts an email, you edit it, send it to your own test addresses, and it gets a score. A reply agent then handles what comes back: it reads the reply, checks your calendar, offers times and books the meeting. It never emails a company.
+
+## Start it
+
+```powershell
+cd "D:\fixchange v2\lead-dashboard"
+.venv\Scripts\python -m scraper.server
+```
+
+Then open http://localhost:8765. On a new computer, first run `python -m venv .venv` and `.venv\Scripts\python -m pip install -r requirements.txt`.
+
+## Keys (optional)
+
+Open the `.env` file and paste a key after the `=`. You do not need to restart.
+
+| Key | What it adds | Without it |
+|---|---|---|
+| `HUNTER_API_KEY` | A named person at each good fit | Only email addresses printed on the company's site |
+| `GEMINI_API_KEY` | AI reads the pages and headlines | Keyword rules are used |
+
+Hunter searches count against your monthly quota. A good fit uses one, or two if the first finds nobody. A news run also uses one to look up a website it cannot otherwise find. A person found in the last 60 days is reused. With a Gemini key, page text and headlines are sent to Google.
+
+## Emails and the feedback loop
+
+Click **Draft an email** beside a good fit. Gemini writes it, you read and edit it, and **Send test email** sends it. While you are testing, it can only go to your own addresses in `TEST_EMAILS`. It refuses every other address, and any address on a company's domain.
+
+| Line in `.env` | What to put there |
+|---|---|
+| `GEMINI_API_KEY` | Drafts the email, scores it, and finds similar past emails by meaning |
+| `RESEND_API_KEY` | Your key from resend.com |
+| `RESEND_FROM` | Leave empty to send from `onboarding@resend.dev`. Resend then only delivers to the address you signed up with. Verify your own domain at resend.com/domains, then put an address on it here |
+| `SENDER_NAME` | Your name, shown as the sender and used in the sign-off |
+| `TEST_EMAILS` | Your own addresses, separated by commas |
+
+How each box of the feedback loop works:
+
+| Box | In this app |
+|---|---|
+| Act | Gemini drafts a first email for one person at one company |
+| Signal | Send it as it is, edit it and send, or reject it with a reason |
+| Capture | Gemini's version, your version, your reason, the kind of person it was for and the facts it used are saved. Gemini's version is never overwritten |
+| Store | `data/leads.db`, in the `drafts` table |
+| Retrieve | The 3 most similar past decisions, matched by meaning (Gemini embeddings, 70%) and by shared words (30%) |
+| Apply | They go into Gemini's instructions after the fixed rules, as "this was approved, changed to this, or rejected because" |
+| Measure | One number per kind of person per week, the disagreement score: untouched is 0, edited is the share of words changed, rejected is 100. It is the average, shown once there are at least 3 emails, and flagged above 40 |
+| Rules | The fixed rules in `config/email_rules.yaml` always go first. Past decisions cannot change them, and the tidy checks are plain code |
+
+Sending also scores the email out of 100: Gemini judges 85 points (personal, reason to care, nothing made up, easy next step) and plain code judges the last 15 (length, blanks left in, pushy words). The numbers in the loop section of `config/email_rules.yaml` can be changed.
+
+Company facts and your emails are sent to Google (Gemini) and to Resend.
+
+## Replies and meetings (the agent)
+
+Under "Replies and meetings" on the dashboard. Pick an email you sent, paste what the prospect might write back, and the agent reads it and decides what to do next. It never writes to anyone except the test address that email was sent to.
+
+| Decision | Where it is |
+|---|---|
+| 1. Tools and descriptions | `config/agent.yaml`: `reply_and_ask`, `check_calendar`, `propose_time`, `book_meeting`, `update_crm`, plus `escalate_to_human` and `finish_turn`. Each description says what it does, when to use it, when not to, and what it returns. The model sees only these. |
+| 2. State schema | Six fields, fixed before the first reply: `reply_status`, `calendar_checked`, `times_proposed`, `reply_round`, `meeting_status`, `crm_logged`. Shown on the dashboard, with empty ones visibly empty. |
+| 3. Edges | Reading the reply, then the model picks a tool, your code runs it, and it loops. Fixed steps: after `propose_time` it waits for the next reply, and a booked meeting or a "not interested" is always written to the CRM. A counter-offer goes back to `check_calendar`. |
+| 4. Retry table | `failures` in `config/agent.yaml`, one row per tool: retry 3 times for a lost connection, then hand to you or stop; a refused address hands to you at once. |
+| 5. Framework | LangGraph (`scraper/agent.py`): the state is shared by every step and read and written by the runner. The descriptions, gates and retry table stay ours. |
+
+The conversation: they reply; the agent answers and asks if they are free for a call; they say yes; it checks your calendar and emails a free time; they confirm; it books and emails the confirmation. It waits after every email. If they already offer to talk, it skips the asking. The server looks in Gmail every 8 seconds, with or without the page open. No reply for 48 hours hands the conversation to you.
+
+Gates the model cannot talk its way past, all in plain code: no times before they agree to a call; no booking until they accept a time that was emailed to them, and the calendar is checked again first; no busy, unchecked or repeated times; its own words may not include prices, links, clock times or questions; at most 8 actions per reply; after 3 turned-down offers it is yours. The model picks every tool. The code steps in only when the model asks for the same check twice.
+
+### Connecting the real Google Calendar, Gmail and Zoho CRM
+
+This is optional. Without it the agent uses `config/calendar.yaml` the replies you paste, and a CRM table in the dashboard. You type every key into the `.env` file yourself; nobody else needs to see them.
+
+**Google (calendar and Gmail replies)**
+
+1. Open console.cloud.google.com, create a project, then turn on the **Google Calendar API** and the **Gmail API** (APIs and Services, Library).
+2. APIs and Services, OAuth consent screen: choose External, fill in the name and your email, and add your own Gmail as a **test user**.
+3. Credentials, Create credentials, **OAuth client ID**, type **Desktop app**. Copy the client ID and secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`.
+4. Run `.venv\Scripts\python scripts\google_login.py` and sign in with the Gmail that holds your calendar. The lasting permission is saved to `.env` as `GOOGLE_REFRESH_TOKEN` and never printed. Google may say the app is unverified: that is your own app, choose Continue.
+5. Set `REPLY_TO` in `.env` to that same Gmail (it must also be in `TEST_EMAILS`). Emails sent after that carry a Reply-To, so your reply lands in the inbox the agent reads.
+
+The agent asks for four permissions: create events on your calendar, see when you are busy, read Gmail, and send from Gmail. Until you allow sending, emails go through Resend, which reaches only your own address. It reads only replies from your test address to that email's subject. Gmail text goes to Gemini, like any pasted reply.
+
+While the Google app is in "Testing" mode the sign-in lasts 7 days; run step 4 again when it ends. Booking creates a real event with a Google Meet link and Google emails the invite, only to your test address.
+
+**Zoho CRM**
+
+1. Sign up for the free edition at zoho.com/crm and finish its first-time setup.
+2. Open api-console.zoho.com (it moves you to your country's site), choose **Self Client**, Create. On the **Client Secret** tab copy both values into `ZOHO_CLIENT_ID` and `ZOHO_CLIENT_SECRET` in `.env`.
+3. Run `.venv\Scripts\python scripts\zoho_login.py`. It shows the scope to paste on the **Generate Code** tab, and asks for the code. The code works for a few minutes only. The lasting sign-in is saved to `.env` and never printed.
+
+When a conversation ends, the company's Lead in Zoho is created or updated (matched by email) and gets a note. Lead Status: booked is Pre-Qualified, not interested is Lost Lead, handed to you is Contacted. It asks Zoho to start no automations, so Zoho emails nobody because of it. The dashboard keeps its own copy.
+
+Your calendar file is `config/calendar.yaml` (busy times, working hours, 30-minute meetings, up to 30 days ahead). Until Google is connected, nothing touches a real calendar, and booking sends a plain confirmation email to your test address. Once connected, your real calendar decides what is busy (the busy list in the file is then ignored).
+
+## Put it online (Railway)
+
+Finding, scoring and drafting is a pipeline; answering replies is an agent that must stay awake, so it needs a server that does not sleep and keeps its files. `Dockerfile` is ready for Railway.
+
+1. Run `.venv\Scripts\python scripts\make_seed.py`, so the new server starts with your checked companies.
+2. Create a Railway project, add a volume at `/data`, and set the variables from `.env` plus `DATA_DIR=/data`.
+3. Deploy the folder with `railway up`, then create a domain.
+
+On the public link, email addresses are shortened, replies cannot be pasted, and each button has an hourly limit. Run only one copy at a time: if the local one is also running, both would answer the same reply.
+
+## Without the dashboard
+
+```powershell
+.venv\Scripts\python -m scraper.run                     # this week's funding news
+.venv\Scripts\python -m scraper.run --input list.txt    # your own list (.txt or .csv)
+```
+
+Results go to `output/daily_record_<date>.html` and `.csv`. `scripts/run_daily.sh` is for a weekday 8 AM schedule on Mac or Linux. On Windows, point Task Scheduler at the first command.
+
+## How it decides
+
+Every rule is in `config/evidence_map.yaml`. A company is a good fit when it sells business software, scores 50 or more, and shows at least 2 signals. One disqualifier, or a known round outside Series A-C, makes it "Not a fit". A company from the news whose website was only guessed, and does not match the headline, is never called a fit. Anything unclear becomes "Check yourself". AI only finds quotes: each one is checked against the page, and the decision is plain arithmetic.
+
+## Good to know
+
+- Companies that **already have** SOC 2 can still be good fits, because talking about it earns points.
+- Google's terms limit its news feed to personal, non-commercial use.
+- G2, Indeed, Wellfound and Dealroom are never scraped.
+
+Tests (no internet needed): `.venv\Scripts\python run_tests.py`

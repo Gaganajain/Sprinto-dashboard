@@ -1,0 +1,11 @@
+.venv
+.env
+data
+output
+tests
+docs
+scripts
+__pycache__
+*.pyc
+README.md
+run_tests.py

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+data/
+output/
+.env
+seed.db
+*.pyc
+*.db
+tests/__pycache__/

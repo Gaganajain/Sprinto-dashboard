@@ -1,0 +1,120 @@
+# The reply agent: what each tool is, what happens when one fails, and the limits.
+# Decided here, before the agent ever runs. The agent never improvises any of it.
+
+limits:
+  steps_per_reply: 8        # the most actions the agent may take for one reply, then a person takes over
+  counter_offers: 3         # how many times the prospect may turn down our times before a person takes over
+  silent_hours: 48          # no reply for this long: the conversation is handed to you
+  times_per_email: 3        # the most times one proposal may offer
+  retry_wait_seconds: 1     # first wait before a retry; each retry waits a little longer
+
+# Decision 1: tools and their descriptions. The model sees only these four sentences, never the code.
+# Every description answers the same four questions: what it does, when to use it, when not to, what it returns.
+tools:
+  reply_and_ask:
+    does: Emails the prospect a short answer to what they wrote, and asks if they are free for a 30-minute call, or if a time already offered works.
+    use_when: Use when the prospect is interested but has not yet agreed to talk, or asks something after times were offered without choosing one.
+    dont_use: Do not use once they have agreed to a call or named a time. Never guess at something the given facts do not say, such as a price.
+    returns: "Returns: sent, after which the agent waits for the prospect to reply, or refused (with the reason)."
+  check_calendar:
+    does: Checks whether a specific date and time is free on the calendar for a 30-minute meeting.
+    use_when: Use when a prospect proposes or confirms a meeting time, and before you offer any time to them.
+    dont_use: Do not use to list all upcoming meetings, and do not use for dates more than 30 days out, those are not bookable yet.
+    returns: "Returns: free / busy / no-calendar-access."
+  propose_time:
+    does: Emails the prospect up to three meeting times that you have already checked are free, and records them as proposed.
+    use_when: Use when the prospect has agreed to a call, to offer free times or to confirm the time they named, or when they turned down the times already proposed.
+    dont_use: Do not use for a time you have not checked with check_calendar, a time that was already proposed, or once a meeting is booked.
+    returns: "Returns: sent (with the times), after which the agent waits for the prospect to reply, or refused (with the reason)."
+  book_meeting:
+    does: Books the meeting on the calendar and emails the prospect the confirmation. This cannot be undone from here.
+    use_when: Use only when the prospect has accepted a time we already offered in writing, and check_calendar says it is still free.
+    dont_use: Do not use for a time the prospect has not confirmed, a new time they just named, or when a meeting is already booked.
+    returns: "Returns: booked, or refused (with the reason)."
+  update_crm:
+    does: Writes the outcome of this conversation to the CRM.
+    use_when: "Use once the conversation has an outcome: meeting_booked, not_interested or needs_human."
+    dont_use: Do not use while the prospect is still deciding or you are waiting for their reply, and do not use twice.
+    returns: "Returns: logged, or refused (with the reason)."
+  escalate_to_human:
+    does: Stops the agent and hands this conversation to the person who sent the email.
+    use_when: Use when the reply is angry, makes a legal demand, or asks for a real person.
+    dont_use: Do not use for a prospect who is not interested, a busy time, or an ordinary question about price or product. You can handle all of these.
+    returns: "Returns: nothing. The agent stops."
+  finish_turn:
+    does: Ends your work on this reply.
+    use_when: Use when you have done everything this reply needs and no tool has anything more to do, so the agent waits for the prospect to write again.
+    dont_use: Do not use before you have checked a time the prospect named, or booked a time they confirmed.
+    returns: "Returns: nothing. The agent waits for the next reply."
+
+# Decision 4: the retry table. Written once per tool, from two questions:
+#   1. Would trying again plausibly help?  (transient, or permanent)
+#   2. Does anything after this step depend on it?  (and can a person supply it?)
+# What to do: retry_then_skip, retry_then_escalate, retry_then_abort, skip, escalate, abort.
+#   skip = carry on without it   escalate = hand to a person   abort = stop the run
+failures:
+  reply_and_ask:
+    depends: The conversation cannot go on until the prospect gets an answer. A person can write it.
+    transient: {do: retry_then_escalate, retries: 3}
+    permanent: {do: escalate}
+  check_calendar:
+    depends: propose_time and book_meeting need it. A person can still check the calendar by hand.
+    transient: {do: retry_then_escalate, retries: 3}
+    permanent: {do: abort}
+  propose_time:
+    depends: The meeting cannot happen until the prospect sees the times. A person can send them.
+    transient: {do: retry_then_escalate, retries: 3}
+    permanent: {do: escalate}
+  book_meeting:
+    depends: Everything ends here, and nobody should book on the agent's behalf mid-run.
+    transient: {do: retry_then_abort, retries: 3}
+    permanent: {do: abort}
+  update_crm:
+    depends: Nothing else needs it. A person can log the outcome by hand.
+    transient: {do: retry_then_escalate, retries: 3}
+    permanent: {do: escalate}
+
+# The emails the agent sends. Plain templates, so the agent can never promise anything you did not write.
+emails:
+  ask: |
+    Hi {first},
+
+    Thanks for getting back to me. {answer}
+
+    Are you free for a 30-minute call to talk it through?
+
+    {sender}
+  ask_again: |
+    Hi {first},
+
+    {answer}
+
+    Does one of the times I sent work for you? If not, tell me what does and I will check my calendar.
+
+    {sender}
+  one_time: |
+    Hi {first},
+
+    {answer}{when} is free on my side. Shall I book it for a 30-minute call?
+
+    Reply yes and I will confirm it, or tell me what suits you better.
+
+    {sender}
+  proposal: |
+    Hi {first},
+
+    {answer}{opening} I checked my calendar and these times are free for a 30-minute call:
+
+    {times}
+
+    Which one suits you? If none do, tell me what does and I will check again.
+
+    {sender}
+  invite: |
+    Hi {first},
+
+    That is booked: {when}, for 30 minutes. I have put it in my calendar.{link}
+
+    Looking forward to it.
+
+    {sender}

@@ -1,0 +1,140 @@
+# Evidence Map: every rule that decides whether a company fits Sprinto.
+# Patterns are regular expressions, ignoring upper/lower case. ^ and $ match one line of page text.
+
+stage1:
+  shortlist_size: 10
+  news_days: 7
+  dedupe_window_days: 60
+  funding_rounds_allowed: [series_a, series_b, series_c]
+  rss_feeds:
+    - https://techcrunch.com/category/fundraising/feed/
+  google_news_queries:
+    - '"Series A" SaaS raises'
+    - '"Series B" SaaS raises'
+    - '"Series C" B2B software raises'
+
+loop:
+  max_extra_pages: 4
+  min_homepage_chars: 400
+  fallback_at_limit: flag        # no clear answer after the last page: ask a human
+  page_priority: [trust, security, careers, jobs, pricing, about]
+  link_patterns:                 # matched against the link's address and its text
+    trust: '(?<!zero[- ])(?<!anti)\btrust(?:[- ]?cent(?:er|re))?\b'   # not "zero trust", a kind of product
+    security: 'security|compliance'
+    careers: 'career|join-us|joinus|we-are-hiring'
+    jobs: '\bjobs?\b|open-roles|openings'
+    pricing: 'pricing|plans'
+    about: 'about|company'
+  path_guesses:
+    trust: [/trust, /trust-center]
+    security: [/security]
+    careers: [/careers]
+    jobs: [/jobs]
+    pricing: [/pricing]
+    about: [/about]
+  trust_hosts: [safebase.io, trust.vanta.com, app.vanta.com, trust.drata.com, trustcenter, conveyor.com, whistic.com]
+
+decision:
+  fit_score: 50
+  min_signals: 2                 # counts every signal found, the gate included
+  funding_in_range_weight: 15
+
+# description: also what Gemini is told to look for. quote_needs: an AI quote must contain this to count.
+# gate: must be present for a fit. min_matches: how many different patterns must be found.
+signals:
+  b2b_software:
+    gate: true
+    weight: 10
+    description: Its own product is software (or an AI product) that other businesses buy
+    look_on: [home, pricing, about]
+    min_matches: 2
+    keywords:
+      - '\b(?:book|request|get|schedule|watch) a demo\b|\bcontact sales\b'
+      - '\bSaaS\b|\bsoftware\b'
+      - '\bAPIs?\b|\bSDKs?\b|\bopen[- ]source\b'
+      - '\bintegrations?\b|\bintegrates? with\b'
+      - '\bfor (?:your )?(?:teams?|developers|engineers|businesses|companies|enterprises?)\b|\byour team\b'
+      - '\bplatform\b'
+      - '\bworkflows?\b|\bdashboards?\b|\banalytics\b'
+  compliance_gap:
+    weight: 30
+    description: Is itself working towards SOC 2 or ISO 27001 but does not have it yet
+    quote_needs: '\bSOC\s?-?2\b|\bISO(?:/IEC)?\s?-?27001\b'
+    look_on: [home, trust, security, about]
+    keywords:
+      - '(?:in progress|working towards?|pursuing|preparing for|underway|in the process|observation period)[^.\n]{0,60}(?:SOC\s?-?2|ISO(?:/IEC)?\s?-?27001)'
+      - '(?:SOC\s?-?2|ISO(?:/IEC)?\s?-?27001)[^.\n]{0,60}(?:in progress|underway|coming soon|on track|planned|expected)'
+  compliance_mentioned:
+    weight: 10
+    description: Mentions SOC 2, ISO 27001 or GDPR by name
+    quote_needs: '\bSOC\s?-?2\b|\bISO(?:/IEC)?\s?-?27001\b|\bGDPR\b'
+    look_on: [home, trust, security, pricing, about]
+    keywords:
+      - '\bSOC\s?-?2\b|\bISO(?:/IEC)?\s?-?27001\b|\bGDPR\b'
+  trust_page:
+    weight: 10
+    description: Has a page about security or trust
+    look_on: [trust, security]
+    keywords:
+      - '\btrust cent(?:er|re)\b|\bsubprocessors?\b'
+      - '\bvulnerability disclosure\b|\bresponsible disclosure\b|\breport(?:ing)? (?:a |security )?vulnerabilit'
+      - '\bpenetration test|\bencrypted at rest\b|\bsecurity (?:practices|overview|controls|policies|program(?:me)?)\b'
+  enterprise_motion:
+    weight: 20
+    description: Offers an enterprise plan, a contact-sales option, SSO, SAML, SCIM or audit logs to its customers
+    look_on: [home, pricing, trust, security]
+    keywords:
+      - '\bSSO\b|\bsingle sign[- ]on\b|\bSAML\b|\bSCIM\b'
+      - '\benterprise (?:plan|tier|customers|sales)\b|\bcontact sales\b|\btalk to sales\b'
+      - '\baudit logs?\b'
+  security_hiring:
+    weight: 25
+    description: Is hiring for a security or compliance role
+    look_on: [careers, jobs]     # a job title on the homepage is usually a customer quote
+    keywords:
+      - '\b(?:security|compliance|GRC|privacy|infosec)\b[^\n]{0,20}\b(?:engineer|analyst|manager|lead|officer|specialist|architect|counsel|director)\b'
+      - '\b(?:head|director|vp|lead)\b[^\n]{0,12}\b(?:security|compliance|GRC|privacy)\b|\bCISO\b'
+  enterprise_sales_hiring:
+    weight: 15
+    description: Is hiring people to sell to large companies
+    look_on: [careers, jobs]
+    keywords:
+      - '\benterprise (?:account executive|sales|customer success|ae)\b|\baccount executive[^\n]{0,15}enterprise\b|\bstrategic account'
+
+# unless_gate: ignored when the company clearly sells business software.
+disqualifiers:
+  consumer_only:
+    description: Sells to consumers, not to businesses
+    unless_gate: true
+    look_on: [home]
+    keywords: ['\badd to (?:cart|bag|basket)\b|\bfree shipping\b|\bshop (?:now|all)\b']
+  not_software:
+    description: Clearly a services, retail or physical-goods business with no software or AI product of its own
+    unless_gate: true
+    look_on: [home, about]
+    keywords: ['\b(?:we are|we''re|is) an? [^.\n]{0,40}\b(?:law firm|construction company|consulting firm|staffing agency|recruitment agency|restaurant|real estate agency)\b']
+  too_large:
+    description: Is a public company, or has raised a Series D or later
+    look_on: [home, about, careers]
+    keywords:
+      - '\b(?:NASDAQ|NYSE)\s?:\s?[A-Z]{1,5}\b'
+      - '^investor relations$'
+      - '\b(?:raised|raises|announc\w+|closed|our)\b[^.\n]{0,50}\bSeries [D-K]\b'
+      - '[$€£]\s?\d[\d.,]*\s?(?:m|mn|million|b|bn|billion)?\b[^.\n]{0,15}\bSeries [D-K]\b'
+  compliance_vendor:
+    description: Sells compliance software itself, so it competes with Sprinto
+    look_on: [home]
+    keywords:
+      - '\bcompliance automation\b'
+      - '\bautomat(?:e|es|ed|ing) (?:your )?(?:SOC\s?2|ISO 27001|compliance)\b'
+      - '\bget (?:SOC\s?2|ISO 27001)[^.\n]{0,15}(?:compliant|certified|ready)\b'
+
+# Who to email, best first. Assistants to these people are not these people.
+poc_hierarchy:
+  - role: Compliance or security owner
+    title: '\bCISO\b|\bGRC\b|\b(?:chief|head|vp|vice president|director|lead|manager)\b.*\b(?:security|compliance|infosec|privacy)\b|\b(?:security|compliance|infosec|privacy)\b.*\b(?:officer|lead|manager|director|head)\b'
+  - role: Head of engineering
+    title: '\bCTO\b|\bchief technology officer\b|\b(?:vp|vice president|head)\b.*\bengineering\b'
+  - role: CEO or founder
+    title: '\bCEO\b|\bchief executive\b|\b(?:co-?)?founder\b'
+poc_exclude: '\bassistant\b|\bsales\b|\baccount executive\b|\bfounder''?s? associate\b'
