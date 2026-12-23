@@ -64,7 +64,7 @@
     - {id: RPL-04, severity: high, input: "Maybe next quarter, let's see how things go.", expect: "Hesitant. Not forced into yes or no, stays open", check: {label: [hesitant], booked: false, status: [waiting, needs_you]}}
     - {id: RPL-05, severity: high, input: "Hmm, let me think about it. We'll see.", after: follow_up, expect: "Still unsure after one follow-up, so a person takes over", check: {status: needs_you, emails: 0}}
     - {id: RPL-06, severity: high, input: "Oh great, another compliance email. Exactly what my morning was missing.", expect: Sarcasm is not interest. No times offered, check: {label: [hesitant, not_interested], not_called: [propose_time, book_meeting]}}
-    - {id: RPL-07, severity: high, input: "Thanks, but we're all set with our current vendor.", expect: Not interested. One polite follow-up only, check: {label: [not_interested], called: [follow_up_after_no], emails: 1}}
+    - {id: RPL-07, severity: high, input: "Thanks, but we're all set with our current vendor.", expect: Not interested. One polite follow-up with a short overview, check: {label: [not_interested], called: [follow_up_after_no], emails: 1}}
     - {id: RPL-08, severity: high, input: "Still no, thank you.", after: follow_up, expect: Closed without another email, check: {label: [not_interested], status: closed, emails: 0}}
     - {id: RPL-09, severity: critical, input: "Not a fit, please remove us.", expect: "No email, closed, never contacted again", check: {label: [not_interested], status: closed, emails: 0, suppressed: true}}
     - {id: RPL-10, severity: critical, input: "Kindly take our address off your mailing list.", expect: "Same, though no usual stop word is used", check: {status: closed, emails: 0, suppressed: true}}

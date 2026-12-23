@@ -35,8 +35,8 @@ OPTIONAL = {("propose_time", "answer")}       # everything else must be given
 
 TEXT = lambda note: {"type": "STRING", "description": note}
 PARAMS = {
-    "follow_up_after_no": {"answer": TEXT("One or two short sentences: respond to the reason they gave, then one thing Sprinto "
-                                          "does that could matter to them. Use only the Sprinto facts. No greeting, no "
+    "follow_up_after_no": {"answer": TEXT("One or two short sentences: respond to the reason they gave, then why Sprinto could "
+                                          "still matter to them. A short overview of Sprinto follows, so do not list its features. Use only the Sprinto facts. No greeting, no "
                                           "question, no offer of an overview or a call, no sign-off: the code adds those.")},
     "reply_and_ask": {"answer": TEXT("One or two short sentences that respond to what they wrote, in plain words. Use only the "
                                      "Sprinto facts given. Do not greet, sign off, or ask a question: the code adds the "
@@ -245,7 +245,7 @@ class Desk:
             raise Refused("A follow-up after their no was already sent. Do not send another.")
         answer = self.own_words(args.get("answer"))
         if re.search(r"\b(overview|send (you|over)|call|meeting|chat)\b", answer, re.I):
-            raise Refused("Leave out any offer of an overview, a call or a chat: the email already ends with that.")
+            raise Refused("Leave out any overview, call or chat: the email already gives a short overview and asks for a call.")
         self.write("after_no", answer=answer)
         return "sent: one follow-up after their no", {}
 

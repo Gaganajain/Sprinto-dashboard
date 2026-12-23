@@ -12,7 +12,7 @@ limits:
 # Every description answers the same four questions: what it does, when to use it, when not to, what it returns.
 tools:
   follow_up_after_no:
-    does: Emails one polite follow-up to a prospect who said no. It answers their reason in a sentence, gives one thing Sprinto does that could matter to them, and offers to send a short overview, with no pressure.
+    does: Emails one polite follow-up to a prospect who said no. It answers their reason in a sentence, gives one thing Sprinto does that could matter to them and a short overview, and asks them to give it a try with one short call, with no pressure.
     use_when: Use the first time a prospect says they are not interested, when they did not ask to stop being emailed.
     dont_use: Do not use if they asked to stop, unsubscribe or be removed, if a follow-up was already sent, or if they are interested.
     returns: "Returns: sent, after which the agent waits for their reply, or refused (with the reason)."
@@ -100,7 +100,13 @@ emails:
 
     {answer}
 
-    If it helps, I can send a short overview you can read whenever it suits you. And if the timing is simply wrong, no problem at all.
+    Here is a short overview, in case it helps:
+    - Sprinto's AI agents connect to the tools you already use.
+    - They collect the evidence for you and help you stay compliant.
+    - It covers SOC 2, ISO 27001, HIPAA, GDPR and other frameworks.
+    - More than 4,000 customers use it.
+
+    Would you give it a try with one 30-minute call? You can see how it would work for {company} and judge for yourself. If it is still not for you after that, no problem at all.
 
     {sender}
   ask_again: |
