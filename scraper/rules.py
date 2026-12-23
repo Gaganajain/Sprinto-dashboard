@@ -38,7 +38,8 @@ def load_env(path=ROOT / ".env"):
              "RESEND_API_KEY", "RESEND_FROM", "SENDER_NAME", "TEST_EMAILS", "REPLY_TO",
              "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "GOOGLE_CALENDAR_ID",
              "ZOHO_CLIENT_ID", "ZOHO_CLIENT_SECRET", "ZOHO_REFRESH_TOKEN", "ZOHO_ACCOUNTS_URL", "ZOHO_API_DOMAIN")
-    return {n: os.environ.get(n, "").strip() or found.get(n, "") for n in names}
+    typed = {k.upper(): v.strip() for k, v in os.environ.items() if v.strip()}     # Anthropic_API_Key is found too
+    return {n: os.environ.get(n, "").strip() or typed.get(n, "") or found.get(n, "") for n in names}
 
 
 def set_env_value(name, value, path=ROOT / ".env"):

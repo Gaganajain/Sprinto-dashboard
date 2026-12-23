@@ -264,6 +264,11 @@ class ClaudeWrites(unittest.TestCase):
         with self.assertRaises(extract.GeminiError):
             self.claude(status=529, backup=False).ask("p", mail.DRAFT_SCHEMA)
 
+    def test_a_key_named_in_other_capitals_is_found(self):
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"Anthropic_API_Key": " k "}, clear=True):
+            self.assertEqual(load_env("missing.env")["ANTHROPIC_API_KEY"], "k")
+
     def test_claude_is_used_only_when_its_key_is_set(self):
         self.assertIsNone(claude.writer({}))
         self.assertIsInstance(claude.writer({"GEMINI_API_KEY": "g"}), extract.Gemini)

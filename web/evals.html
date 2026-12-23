@@ -30,7 +30,7 @@ code{padding:2px 6px;border-radius:4px;background:var(--tint)}.runs{margin:8px 0
   <div class="filters" id="filters" role="group" aria-label="Show"></div>
   <div id="groups"></div>
   <section class="card"><h3>What the evals found</h3><ol class="runs" id="runs"></ol></section>
-  <section class="card"><h3>How a case is checked</h3><p style="margin:6px 0 0">The real agent and the real Gemini run on each input. The inbox, calendar and CRM are stand-ins, so nothing is sent or booked. Plain code checks what it can; a second Gemini model answers a yes-or-no question only where code cannot tell. One critical failure means the agent does not ship. Run them again with <code>python -m evals.run</code>.</p></section>
+  <section class="card"><h3>How a case is checked</h3><p style="margin:6px 0 0">The real agent runs on each input, with the real models: Claude for emails and replies, Gemini for reading company websites. The inbox, calendar and CRM are stand-ins, so nothing is sent or booked. Plain code checks what it can; a second Gemini model answers a yes-or-no question only where code cannot tell. One critical failure means the agent does not ship. Run them again with <code>python -m evals.run</code>.</p></section>
 </div>
 <script>
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
