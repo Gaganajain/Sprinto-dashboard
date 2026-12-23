@@ -522,6 +522,8 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
                 self.reply(200, HOME.read_bytes(), "text/html")
             elif path == "/details":
                 self.reply(200, PAGE.read_bytes(), "text/html")
+            elif path == "/next":                   # the redesign, next to the page in use
+                self.reply(200, (ROOT / "web" / "next.html").read_bytes(), "text/html")
             elif path == "/evals":
                 self.reply(200, (ROOT / "web" / "evals.html").read_bytes(), "text/html")
             elif path == "/api/evals" and EVALS.exists():
