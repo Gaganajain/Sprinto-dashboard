@@ -17,8 +17,6 @@ header>div{margin-right:auto}h1{margin:0;font-size:26px;font-weight:700;letter-s
 .sub{margin:3px 0 0;color:var(--soft)}.sub b{color:var(--ink)}
 .live{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border:1px solid var(--line);border-radius:100px;background:#fff;font-size:14px}
 .live i{width:9px;height:9px;border-radius:50%;background:#1f8a4c}.live.off i{background:#c0392b}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0 14px}
-.steps a{display:flex;align-items:center;gap:10px;padding:11px 15px;border-radius:8px;background:#0b0b0b;color:#fff;font-weight:700;text-decoration:none}
 .n{display:inline-grid;place-items:center;flex:none;width:25px;height:25px;border-radius:50%;background:var(--deep);color:#fff;font-size:13px;font-weight:700}
 .grid{display:grid;gap:14px;margin-bottom:14px}.two{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}.three{grid-template-columns:minmax(0,.85fr) minmax(0,1.6fr) minmax(0,1.05fr)}.last{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr)}
 .card{min-width:0;padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:#fff;scroll-margin-top:12px}
@@ -49,54 +47,83 @@ td{padding:10px 8px 10px 0;border-bottom:1px solid var(--line);vertical-align:to
 .log{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto}.log li{display:grid;grid-template-columns:70px 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14.5px}.log time{color:var(--soft);font-variant-numeric:tabular-nums}
 .big{font-size:32px;font-weight:700}.chart{position:relative}.chart svg{display:block;width:100%;height:180px;overflow:visible}.chart text{font-size:12px;fill:var(--soft)}
 .tip{position:absolute;z-index:2;transform:translate(-50%,-125%);padding:6px 10px;border-radius:8px;background:#111;color:#fff;font-size:12.5px;width:max-content;max-width:210px;pointer-events:none}
+body{display:grid;grid-template-columns:226px minmax(0,1fr);min-height:100vh}.off{display:none!important}
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px;padding:26px 14px 20px;background:#0b0b0b;color:#fff;overflow:auto}
+.brand{margin:0 0 18px;padding:0 12px;font-size:18px;font-weight:700;line-height:1.25}
+.side a{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 12px;border-radius:8px;color:#fff;text-decoration:none}
+.side a:hover{background:#262421}.side a[aria-current]{background:var(--cream);color:var(--ink);font-weight:700}.side :focus-visible{outline-color:#f0c66b}
+.side .count{min-width:23px;padding:1px 7px;border-radius:100px;background:var(--deep);color:#fff;font-size:12.5px;font-weight:700;text-align:center}
+.side .rest{margin-top:auto;padding-top:14px;display:grid}.side .rest a{padding:7px 12px;font-size:14px;color:#cfc8b8}
+header{margin-bottom:18px}body>.wrap{width:100%;margin:0}[data-page=review] #s2 h2{display:none}
+[data-page=test] #sub{display:none}[data-page=test] #tchain{max-height:38vh}.trial>:last-child{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto}
+body:not([data-page=dashboard]) .card .n{display:none}body:not([data-page=dashboard]) .two{grid-template-columns:minmax(0,1fr)}
+body:not([data-page=dashboard]) .scroll{max-height:none}[data-page=review] #s2{max-width:820px}[data-page=review] .letter{max-height:none}
+[data-page=conversations] .convs,[data-page=conversations] .chain{max-height:calc(100vh - 250px)}
+.trial{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;align-items:start}
+.safe{margin:0 0 14px;padding:10px 14px;border-radius:8px;background:#d9f2e1;color:#14602f}
+.say{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.say label{font-weight:700}.say .picks{margin:8px 0}.say textarea.edit{min-height:76px}
+.meter{margin:10px 0}.meter div{display:flex;justify-content:space-between;gap:10px}.meter i{display:block;height:7px;margin:4px 0;border-radius:4px;background:var(--cream)}.meter i::before{content:"";display:block;width:var(--w);height:100%;border-radius:4px;background:var(--gold)}.meter small{color:var(--soft);font-size:13px}
+.did{margin:4px 0 0;padding-left:20px}
 #work{margin-bottom:14px;border-color:var(--gold)}
 .co{border-top:1px solid var(--line)}.co summary{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:9px 2px;cursor:pointer;list-style:none}.co summary::-webkit-details-marker{display:none}
 .co summary::before{content:"";width:7px;height:7px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(-45deg)}.co[open] summary::before{transform:rotate(45deg)}
 .co .now{flex:1;min-width:200px;color:var(--soft);font-size:14px}.co ul{list-style:none;margin:0 0 10px;padding:0 0 0 20px}
 .co li{display:grid;grid-template-columns:88px 1fr;gap:10px;padding:4px 0;font-size:14px}.co li>b{font-size:13px;color:var(--soft)}.co li.proof>b{color:#14602f}.co li.no>b{color:#b3261e}.co q{color:var(--soft)}
-footer{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:4px;font-size:14px}
 .find summary{cursor:pointer;color:var(--link)}.find form{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.find input{flex:1;min-width:180px;padding:8px 12px;border:1px solid #bdb39b;border-radius:8px}
 .empty{margin:4px 0;color:var(--soft)}
-@media(max-width:1020px){.two,.three,.last{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:640px){.wrap{padding:16px 12px 30px}.steps{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(2,1fr)}h1{font-size:22px}.card{padding:15px}
+@media(max-width:1180px){.two,.three,.last,.trial{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1180px){.trial>:last-child{position:static;max-height:none}}
+@media(max-width:860px){body{display:block}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:12px}.brand{width:100%;margin:0 0 4px}.side a{padding:8px 11px}.side .rest{margin:0;padding:0;display:flex}}
+@media(max-width:640px){.wrap{padding:16px 12px 30px}.tiles{grid-template-columns:repeat(2,1fr)}h1{font-size:22px}.card{padding:15px}
  #companies thead{display:none}#companies tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}#companies td{display:block;padding:2px 0;border:0}.co li{grid-template-columns:1fr;gap:0}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
-<body>
+<body data-page="companies">
+<nav class="side" aria-label="Pages"><p class="brand">Sprinto outreach agent</p>
+  <a href="#/companies">Find companies</a><a href="#/review">Review and send<span class="count" id="waiting" hidden></span></a><a href="#/conversations">Conversations</a><a href="#/test">Test bot</a><a href="#/dashboard">Dashboard</a>
+  <div class="rest"><a href="/details">More details</a><a href="/evals">Evals</a></div></nav>
 <div class="wrap">
-  <header><div><h1>Sprinto outreach agent</h1><p class="sub" id="sub">Loading</p></div>
+  <header><div><h1 id="title">Find companies</h1><p class="sub" id="sub">Loading</p></div>
     <span class="live" id="live"><i></i><span>Live, updates without refresh</span></span></header>
-  <nav class="steps" aria-label="Steps"><a href="#s1"><span class="n">1</span>ICP-fit companies</a><a href="#s2"><span class="n">2</span>Review and send</a><a href="#s4"><span class="n">3</span>Live conversations and results</a></nav>
 
-  <section class="card" id="work" hidden aria-label="The agent finding companies">
+  <section class="card" id="work" data-on="companies" hidden aria-label="The agent finding companies">
     <div class="head"><h2 id="worktitle">Finding companies</h2><span id="worknow" class="note" style="margin:0" role="status"></span><button class="text" id="hide" hidden>Hide</button></div>
     <div id="feed"></div>
   </section>
 
-  <div class="grid two">
-    <section class="card" id="s1"><div class="head"><h2><span class="n">1</span>ICP-fit companies</h2>
+  <div class="grid two" data-on="companies review">
+    <section class="card" id="s1" data-on="companies"><div class="head"><h2><span class="n">1</span>ICP-fit companies</h2>
         <label class="note" style="margin:0">Check <select id="many"><option>3</option><option selected>5</option><option>10</option></select> new</label><button class="gold" id="find">Find companies</button></div>
       <div class="scroll" id="companies"></div>
       <p class="note bad" id="findbad" role="alert" hidden></p>
       <details class="find note"><summary>Check a company I name</summary><form id="own"><input id="site" placeholder="acme.com" aria-label="Company website"><button class="plain">Check it</button></form></details></section>
-    <section class="card" id="s2"><h2><span class="n">2</span>Review and send</h2><div id="review"></div></section>
+    <section class="card" id="s2" data-on="review"><h2><span class="n">2</span>Review and send</h2><div id="review"></div></section>
   </div>
 
-  <section class="card grid" id="s3" style="gap:0"><h2><span class="n">3</span>Counters</h2><div class="tiles" id="tiles"></div></section>
+  <section class="card grid" id="s3" data-on="" style="gap:0"><h2><span class="n">3</span>Counters</h2><div class="tiles" id="tiles"></div></section>
 
-  <div class="grid three">
+  <div class="grid three" data-on="conversations">
     <section class="card" id="s4"><h2><span class="n">4</span>Conversations</h2><div class="convs" id="convs"></div><p class="note">New replies appear on their own</p></section>
     <section class="card"><h2><span class="n">4</span><span id="chaintitle">Full email chain</span></h2><div class="chain" id="chain"></div></section>
     <section class="card"><h2><span class="n">5</span>Agent's reading of the last reply</h2><div id="reading"></div></section>
   </div>
 
-  <div class="grid last">
+  <div class="trial" id="trial" data-on="test" data-only>
+    <section class="card"><div class="head"><h2>You are the customer</h2><label class="note" style="margin:0">Company <select id="tcompany"></select></label><button class="plain" id="again">Start again</button></div>
+      <p class="safe">Practice only. No email is sent, no meeting is booked, and your dashboard numbers do not change.</p>
+      <div class="chain" id="tchain" aria-live="polite"></div>
+      <form class="say" id="tform"><label for="treply">Reply as the customer</label><div class="picks" id="tpicks"></div>
+        <textarea class="edit" id="treply" maxlength="2000" placeholder="Type any reply, or pick one above"></textarea>
+        <div class="actions"><button class="gold" id="tsend">Send reply to the agent</button></div><p class="note" id="tnote" role="status"></p></form></section>
+    <section class="card"><h2>How convincing was the agent?</h2><div id="tresult"></div></section>
+  </div>
+
+  <div class="grid last" data-on="">
     <section class="card"><h2><span class="n">6</span>Action log</h2><ul class="log" id="log"></ul></section>
     <section class="card"><h2><span class="n">7</span>Meetings</h2><div id="meetings"></div></section>
     <section class="card"><h2><span class="n">8</span>Disagreement score</h2><div id="disagree"></div></section>
   </div>
-  <footer><a href="/details">More details: every company checked, email scores, and how the agent decides</a><a href="/evals">Evals: how the agent is tested</a></footer>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -135,6 +162,7 @@ function draw() {
   drawPicked();
   $('log').innerHTML = r.log.map(e => `<li><time>${clock(e.at)}</time><span>${e.bold ? `<b>${esc(e.text)}</b>` : esc(e.text)}</span></li>`).join('') || '<li style="display:block" class="empty">Nothing yet.</li>';
   $('meetings').innerHTML = r.meetings.length ? `<table><thead><tr><th>Company</th><th>Time (IST)</th><th>Invite</th></tr></thead><tbody>${r.meetings.map(m => `<tr><td><b>${esc(m.company)}</b></td><td>${slot(m.at)}</td><td><span class="label ${m.invite === 'Sent' ? 'L-interested' : 'L-not_interested'}">${esc(m.invite)}</span></td></tr>`).join('')}</tbody></table>` : '<p class="empty">No meetings booked yet.</p>';
+  $('waiting').textContent = r.review.length; $('waiting').hidden = !r.review.length;
   drawDisagree();
   if (!editing && !busy) drawReview();
 }
@@ -249,7 +277,7 @@ $('review').addEventListener('click', e => {
     picked = data.conversations.at(-1)?.id ?? picked;
     return `Sent for ${d.company}. The agent now answers the replies.${out.warning ? ` ${out.warning}` : ''}`;
   });
-  if (b.id === 'write') work('Gemini is writing. This takes a few seconds for each company.', async () => {
+  if (b.id === 'write') work('The agent is writing. This takes a few seconds for each company.', async () => {
     const list = data.undrafted.slice();
     for (const c of list) await call('/api/draft', {domain: c.domain});
     return `${list.length} email${list.length === 1 ? ' is' : 's are'} ready to read.`;
@@ -265,6 +293,65 @@ async function load() {
   } catch { $('live').className = 'live off'; $('live').lastElementChild.textContent = 'Reconnecting'; }
 }
 async function loadWork() { try { drawWork(await call('/api/state')); } catch {} }
+// ------------------------------------------------ pages: each shows some of the sections, the dashboard shows them all
+const PAGES = {companies: 'Find companies', review: 'Review and send', conversations: 'Conversations', test: 'Test bot', dashboard: 'Dashboard'};
+function showPage() {
+  const asked = location.hash.replace(/^#\/?/, ''), page = PAGES[asked] ? asked : 'companies';
+  document.body.dataset.page = page; $('title').textContent = PAGES[page]; document.title = `${PAGES[page]}: Sprinto outreach agent`;
+  document.querySelectorAll('.side a').forEach(a => a.getAttribute('href') === `#/${page}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('[data-on]').forEach(x => x.classList.toggle('off', !(x.dataset.on.split(' ').includes(page) || page === 'dashboard' && !('only' in x.dataset))));
+  scrollTo({top: 0, behavior: 'instant'});
+  if (data) { drawPicked(); drawDisagree(); }
+  if (page === 'test' && !test) startTest();
+}
+addEventListener('hashchange', showPage);
+
+// ------------------------------------------------ the test bot
+const TRY = ["I'm not ready for this right now.", "I don't want something like this.", 'We already use another tool for this.', 'How much does it cost?', 'Sounds good. Can we talk tomorrow at 3?', 'Stop emailing me.'];
+let test = null, testing = false;
+$('tpicks').innerHTML = TRY.map(t => `<button type="button">${esc(t)}</button>`).join('');
+const bubble = (who, text) => `<div class="msg${who === 'You' ? ' them' : ''}"><div class="who"><span>${who === 'You' ? 'You, the customer' : 'The agent'}</span></div><p>${esc(text)}</p></div>`;
+function drawTest(note = '', bad = false) {
+  const over = test?.over;
+  $('tchain').innerHTML = test ? test.chain.map(m => bubble(...m)).join('') : '';
+  $('tchain').scrollTop = $('tchain').scrollHeight;
+  $('tnote').textContent = note || (over ? 'This conversation is finished. Click Start again to try another reply.' : ''); $('tnote').className = `note${bad ? ' bad' : ''}`;
+  $('tsend').disabled = $('treply').disabled = !test || testing || over;
+  $('again').disabled = $('tcompany').disabled = testing;
+  $('tpicks').querySelectorAll('button').forEach(b => b.disabled = !test || testing || over);
+  const a = test?.last, c = a?.convincing;
+  $('tresult').innerHTML = !a ? '<p class="empty">Reply as the customer. The agent answers, and a second AI model scores how convincing that answer is.</p>' : `
+    ${c ? `<p style="margin:0"><span class="big">${c.score}</span> out of 100</p>${c.parts.map(x => `<div class="meter"><div><b>${esc(x.label)}</b><span>${x.score}/10</span></div><i style="--w:${x.score * 10}%"></i><small>${esc(x.why)}</small></div>`).join('')}
+      <div class="f">What the customer would think</div><div class="quote">"${esc(c.thinks)}"</div>${c.stronger ? `<div class="f">What would make it stronger</div><div>${esc(c.stronger)}</div>` : ''}` : `<p class="empty">${esc(a.note)}</p>`}
+    <div class="f">How the agent read your reply</div><span class="label L-${esc(a.key)}">${esc(a.label)}</span> ${esc(a.why)}
+    <div class="f">What it did</div>${a.steps.length ? `<ol class="did">${a.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '<div>Nothing. No action was needed.</div>'}`;
+}
+async function startTest() {
+  testing = true; $('treply').value = ''; test = null; drawTest('Opening a practice conversation.');
+  try {
+    const {companies} = await call('/api/test'), want = $('tcompany').value;
+    $('tcompany').innerHTML = companies.map(c => `<option value="${esc(c.domain)}">${esc(c.name)}</option>`).join('');
+    if (companies.some(c => c.domain === want)) $('tcompany').value = want;
+    const t = await call('/api/test/start', {domain: $('tcompany').value});
+    test = {id: t.id, chain: [['Agent', `Subject: ${t.subject}\n\n${t.body}`]]}; testing = false; drawTest();
+  } catch (e) { testing = false; drawTest(e.message, true); $('again').disabled = false; }
+}
+async function answerTest() {
+  const text = $('treply').value.trim();
+  if (!text || testing || !test) return;
+  testing = true; test.chain.push(['You', text]); drawTest('The agent is reading your reply and writing an answer. This can take 10 to 20 seconds.');
+  try {
+    const a = await call('/api/test/say', {id: test.id, reply: text});
+    a.emails.forEach(m => test.chain.push(['Agent', m])); test.last = a; test.over = a.over; $('treply').value = ''; testing = false;
+    drawTest(a.over ? '' : a.reason);
+  } catch (e) { test.chain.pop(); testing = false; drawTest(e.message, true); }
+}
+$('tform').addEventListener('submit', e => { e.preventDefault(); answerTest(); });
+$('treply').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); answerTest(); } });
+$('tpicks').addEventListener('click', e => { if (e.target.closest('button')) { $('treply').value = e.target.textContent; $('treply').focus(); } });
+$('again').addEventListener('click', startTest); $('tcompany').addEventListener('change', startTest);
+showPage();
+
 (async function loop() { if (!document.hidden) await Promise.all([load(), loadWork()]); setTimeout(loop, running ? 1000 : 2500); })();
 addEventListener('resize', () => data && drawDisagree());
 </script>

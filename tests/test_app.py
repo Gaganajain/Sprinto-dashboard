@@ -12,6 +12,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import base64
+from scraper import testbot
 from scraper import agent, claude, contacts, extract, feedback, google, mail, qualify, schedule, sources, zoho
 from scraper.failures import Permanent, Transient
 from scraper.pipeline import Pipeline
@@ -19,6 +20,7 @@ from scraper.rules import clean_domain, load_env, load_rules, set_env_value
 from scraper.run import write_record
 from scraper.server import Cases, Limits, Mail, Runner, make_handler
 from scraper.store import Store
+from scraper.testbot import TestBot as PracticeBot
 from scraper.web import Page, Response
 
 SITES = Path(__file__).parent / "sites"
@@ -469,6 +471,8 @@ class Api(Base):
     def test_run_state_and_leads(self):
         self.assertIn(b"Sprinto outreach agent", self.call("/")[1])
         self.assertIn(b"Lead Dashboard", self.call("/details")[1])
+        self.assertEqual(json.loads(self.call("/api/test")[1]), {"companies": []})
+        self.assertEqual(self.call("/api/test/start", {})[0], 400)
         self.assertEqual(self.call("/api/run", {"sites": [], "news": False})[0], 400)
         self.assertEqual(self.call("/api/run", ["not a dict"])[0], 400)
         self.assertEqual(self.call("/api/run", {"sites": ["fitco.com", "jsonly.com"]})[0], 202)
@@ -710,6 +714,72 @@ class AgentAi(FakeAi):
         if isinstance(step, Exception):
             raise step
         return step
+
+
+class Practice(Base):
+    """The Test bot: the real agent on a throwaway database, with nothing real attached."""
+    env = {"SENDER_NAME": "Gagana", "GOOGLE_REFRESH_TOKEN": "real", "ZOHO_REFRESH_TOKEN": "real"}
+
+    def setUp(self):
+        super().setUp()
+        self.pipeline(FakeHunter([person("sec@fitco.com", "Head of Security")])).run(["fitco.com"])
+        self.ai, self.judge = AgentAi(), FakeAi()
+        self.bot = PracticeBot(self.store, lambda: self.env, lambda env: self.ai, lambda env: self.judge, now=lambda: NOW)
+        lead = self.store.leads({"fitco.com"})[0]
+        self.store.save_draft(lead, "r", "SOC 2 at Fitco", GOOD, "", [], [])
+
+    def say(self, chat, text, script=(), label="hesitant", **read):
+        self.ai.read = {"reply_status": "not_interested", "label": label, "interest": 30, "label_reason": "Not now.", "deciding_words": "not ready",
+                        "agrees_to_call": False, "named_time": "", "summary": "Not now.", **read}
+        self.ai.script = list(script)
+        return self.bot.do("say", {"id": chat["id"], "reply": text})
+
+    def real(self):
+        return self.store.drafts(), self.store.cases(), self.store.bookings(), self.store.crm_log()
+
+    def test_it_answers_and_scores_without_touching_anything_real(self):
+        before, chat = self.real(), self.bot.do("start", {"domain": "fitco.com"})
+        self.assertEqual((chat["company"], chat["subject"]), ("Fitco", "SOC 2 at Fitco"))
+        self.judge.ask = lambda prompt, schema, **o: {k: {"score": 8, "why": "Fine."} if v["type"] == "OBJECT" else "I would read on."
+                                                      for k, v in schema["properties"].items()}
+        a = self.say(chat, "I'm not ready for this", [("follow_up_after_no", {"answer": "That makes sense. Sprinto connects to the tools you already use."})])
+        self.assertEqual((len(a["emails"]), a["key"], a["words"], a["status"], a["over"]), (1, "hesitant", "not ready", "waiting", False))
+        self.assertIn("That makes sense", a["emails"][0])
+        self.assertEqual((a["convincing"]["score"], len(a["convincing"]["parts"])), (80, 4))
+        self.assertEqual(self.real(), before)
+        for tip, shown in (("Give a starting price range.", ""), ("Mention the tools they use.", "Mention the tools they use.")):
+            self.judge.ask = lambda prompt, schema, **o: {**{k: {"score": 8, "why": "Fine."} for k in testbot.ASKS}, "thinks": "I see.", "stronger": tip}
+            self.assertEqual(testbot.convincing(self.judge, "How much?", "It depends.")["stronger"], shown)
+
+    def test_a_booking_and_a_stop_stay_in_the_practice_chat(self):
+        before, chat = self.real(), self.bot.do("start", {})
+        yes = {"reply_status": "interested", "label": "interested", "agrees_to_call": True, "named_time": THU3}
+        self.say(chat, "Thursday at 3?", [("check_calendar", {"date": THU3}), ("propose_time", {"times": [THU3]})], **yes)
+        a = self.say(chat, "Yes, book it", [("check_calendar", {"date": THU3}), ("book_meeting", {"date": THU3})], **yes)
+        self.assertEqual((a["status"], a["over"], a["convincing"]), ("booked", True, None))
+        with self.assertRaises(mail.MailError):
+            self.say(chat, "Hello?")
+        chat = self.bot.do("start", {})
+        a = self.say(chat, "Stop emailing me", label="not_interested", opt_out=True)
+        self.assertEqual((a["emails"], a["over"]), ([], True))
+        self.assertIn("nothing", a["note"])
+        self.assertEqual(self.real(), before)
+        self.assertFalse(self.store.suppressed([mail.DEMO_INBOX, "customer@test.example"]))
+
+    def test_a_missing_score_keeps_the_answer_and_bad_input_is_refused(self):
+        chat, self.judge.mark = self.bot.do("start", {}), None
+        a = self.say(chat, "Not now", [("follow_up_after_no", {"answer": "That makes sense. Sprinto collects the evidence for you."})])
+        self.assertEqual((len(a["emails"]), a["convincing"]), (1, None))
+        for body in ({}, {"id": chat["id"]}, {"id": chat["id"], "reply": " "}, {"id": chat["id"], "reply": "x" * 2001}, {"id": "old", "reply": "Hi"}):
+            with self.assertRaises(mail.MailError):
+                self.bot.do("say", body)
+
+    def test_old_chats_are_forgotten(self):
+        first = self.bot.do("start", {})
+        for _ in range(testbot.KEEP):
+            self.bot.do("start", {})
+        self.assertEqual(len(self.bot.chats), testbot.KEEP)
+        self.assertNotIn(first["id"], self.bot.chats)
 
 
 class Flaky(FakeResend):

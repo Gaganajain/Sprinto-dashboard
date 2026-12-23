@@ -27,6 +27,7 @@ from .rules import ROOT, load_env, load_rules
 from .schedule import DAYS, Calendar, CalendarError, load_calendar
 from .sources import clean_list
 from .store import Store
+from .testbot import TestBot
 from .web import Web
 from .zoho import Zoho
 
@@ -410,7 +411,8 @@ class Cases:
 
 PUBLIC_HOST = (os.environ.get("RAILWAY_PUBLIC_DOMAIN") or os.environ.get("PUBLIC_HOST") or "").lower()
 # On a public link anyone can press the buttons, so each kind of work has an hourly limit
-HOURLY = {"/api/run": 6, "/api/draft": 30, "/api/send": 20, "/api/score": 30, "/api/reply": 0, "/api/inbox": 60}
+HOURLY = {"/api/run": 6, "/api/draft": 30, "/api/send": 20, "/api/score": 30, "/api/reply": 0, "/api/inbox": 60,
+          "/api/test/start": 120, "/api/test/say": 80}
 
 
 class Limits:
@@ -442,9 +444,12 @@ def for_public(value):
     return ADDRESS.sub(lambda m: hide(m[0]), value) if isinstance(value, str) else value
 
 
-def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limits=None):
+def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limits=None, bot=None):
     mail = mail or Mail(store)
     cases = cases or Cases(store)
+    # The answer is judged by a different model from the one that wrote it, so it does not mark its own work
+    bot = bot or TestBot(store, cases.env, cases.ai, lambda env: Gemini(env["GEMINI_API_KEY"], SPARE_MODEL, timeout=20, tries=2)
+                         if env.get("GEMINI_API_KEY") else cases.ai(env))
     limits = limits or Limits(HOURLY)
     icp = load_rules()
     names = {k: PHRASES.get(k, k.replace("_", " ")) for k in icp["signals"]}
@@ -491,6 +496,8 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
                 self.reply(200, {**mail.info(), "public": bool(public)})
             elif path == "/api/agent":
                 self.reply(200, cases.info())
+            elif path == "/api/test":
+                self.reply(200, {"companies": bot.companies()})
             elif path == "/api/results":
                 self.reply(200, {**cases.results(), "public": bool(public)})
             else:
@@ -509,7 +516,8 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
                                         if HOURLY[self.path] else "Replies are read from Gmail here, not pasted."})
             apps = {"/api/draft": (mail, "draft"), "/api/reject": (mail, "reject"), "/api/send": (mail, "send"),
                     "/api/score": (mail, "score"), "/api/case": (cases, "start"), "/api/reply": (cases, "reply"),
-                    "/api/close": (cases, "close"), "/api/inbox": (cases, "inbox")}
+                    "/api/close": (cases, "close"), "/api/inbox": (cases, "inbox"),
+                    "/api/test/start": (bot, "start"), "/api/test/say": (bot, "say")}
             if self.path in apps:
                 app, action = apps[self.path]
                 try:

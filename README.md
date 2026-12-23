@@ -153,3 +153,10 @@ email true, do the tools fail safely. Each has an input, an expected behaviour, 
 With `ANTHROPIC_API_KEY` set (in `.env`, and in Railway's variables for the live site), Claude writes the emails and handles the
 replies. If it cannot answer, Gemini does. Without the key, Gemini does everything. Gemini always reads the company websites and
 gives the second opinion for the disagreement score. `CLAUDE_MODEL` picks another Claude model.
+
+## Pages and the Test bot
+
+The left menu has Find companies, Review and send, Conversations, Test bot and Dashboard (everything on one page).
+On the Test bot page you play the customer: the real agent answers, and a second model scores how convincing the answer is
+(answers what they said, good reason, no pressure, easy next step). Each test chat has its own throwaway database, with no Gmail,
+calendar or CRM connected, so nothing is sent or booked (`scraper/testbot.py`).
