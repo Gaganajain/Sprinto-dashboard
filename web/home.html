@@ -47,7 +47,7 @@ input,select,textarea{padding:7px 10px;border:1px solid var(--edge);border-radiu
 .badge{display:inline-block;padding:1px 8px;border-radius:10px;background:#f1eee6;color:#4f4b44;font-size:12px;font-weight:500;white-space:nowrap}.b-ok{background:var(--ok-tint);color:var(--ok-ink)}.b-warn{background:var(--warn-tint);color:var(--warn-ink)}.b-bad{background:var(--bad-tint);color:var(--bad-ink)}.b-ai{background:var(--ai-tint);color:var(--ai-ink)}
 .wide{overflow-x:auto}table{width:100%;border-collapse:collapse}th{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);color:var(--soft);font-size:12px;font-weight:500;text-align:left;white-space:nowrap}td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}td small{display:block;color:var(--soft)}
 th button{padding:0;border:0;background:none;color:inherit;font-weight:500}tr.go{cursor:pointer}tr.go:hover td{background:var(--bg)}
-.tabs{display:flex;flex-wrap:wrap;gap:4px}.tabs button{padding:5px 11px;border:1px solid transparent;border-radius:6px;background:none;color:var(--soft);font-weight:500}.tabs button:hover{background:var(--bg)}.tabs [aria-pressed=true]{background:var(--ai-tint);color:var(--ai-ink)}
+.boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.box{padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);text-align:left}.box:hover{border-color:var(--ai)}.box[aria-pressed=true]{border-color:var(--ai);background:var(--ai-tint);box-shadow:inset 0 0 0 1px var(--ai)}.box b{display:block;font-size:28px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}.box span{display:flex;align-items:center;gap:7px;color:var(--soft)}.box i{width:9px;height:9px;border-radius:50%;background:#111}.box .k-fit{background:var(--ok)}.box .k-check{background:var(--warn)}.box .k-drop{background:#a39d91}.box .k-email{background:var(--ai)}
 .bar{display:grid;grid-template-columns:minmax(96px,150px) 1fr 86px;align-items:center;gap:12px;padding:6px 0}.bar i{display:block;height:10px;border-radius:0 4px 4px 0;background:var(--bar);width:max(2px,var(--w))}.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}.bar em small{color:var(--soft)}
 .days{display:flex;align-items:flex-end;gap:10px;height:168px;padding-top:6px;border-bottom:1px solid var(--line)}.days div{flex:1;max-width:64px;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:12px}.days i{display:block;margin-top:3px;border-radius:4px 4px 0 0;background:var(--bar);height:var(--h);min-height:2px}.dayname{display:flex;gap:10px;padding-top:5px;font-size:12px;color:var(--soft)}.dayname span{flex:1;max-width:64px;text-align:center}
 .feed{list-style:none;margin:0;padding:0;max-height:310px;overflow:auto}.feed li{display:grid;grid-template-columns:62px 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.feed li:last-child{border:0}.feed time{color:var(--soft);font-size:12px;padding-top:1px}
@@ -104,7 +104,7 @@ const empty = (b, t, act = '') => `<div class="empty"><b>${b}</b>${t}${act ? `<d
 const kpis = list => `<div class="kpis">${list.map(([t, v, s]) => `<div class="kpi"><span>${t}</span><b>${v}</b><small>${s || '&nbsp;'}</small></div>`).join('')}</div>`;
 const bars = list => { const top = Math.max(1, ...list.map(x => x[1])); return list.map(([t, n, side]) => `<div class="bar"><span>${esc(t)}</span><i style="--w:${n / top * 100}%"></i><em>${side ?? count(n)}</em></div>`).join(''); };
 
-let R, L = [], A, C, S = {events: []}, page = 'overview', picked = null, draftId = null, edits = {}, busy = '', filter = 'fit', find = '', sort = ['score', -1], answer = {}, shown = '', open = {}, scale = [1000, 100, 30];
+let R, L = [], A, C, S = {events: []}, page = 'overview', picked = null, listOff = false, feedOff = false, draftId = null, edits = {}, busy = '', filter = 'fit', find = '', sort = ['score', -1], answer = {}, shown = '', open = {}, scale = [1000, 100, 30];
 
 async function call(path, body) {
   let r, out;
@@ -141,6 +141,7 @@ const counters = () => { const c = R.counters, w = c.reply_seconds; return kpis(
 const logList = () => R.log.length ? `<ul class="feed">${R.log.slice(0, 40).map(e => `<li><time>${ago(e.at)}</time><span>${esc(e.text)}</span></li>`).join('')}</ul>` : empty('Nothing yet', 'What the agent does appears here.');
 const agreeList = () => { const d = R.disagreement; return d.points.length ? table([['Reply from'], ['Agent says'], ['Second model says'], ['Gap', 1], ['']], d.points.slice().reverse().map(p => [esc(p.company), `${esc(p.agent)}${p.agent_interest == null ? '' : `, ${p.agent_interest}/100`}`, `${esc(p.second)}${p.second_interest == null ? '' : `, ${p.second_interest}/100`}`, p.value, p.value > d.review_line ? badge('Check this one', 'b-warn') : badge('Fine', 'b-ok')])) : empty('No replies yet', 'A second model also reads every reply. This shows how far apart they are.'); };
 const part = (n, t, html) => `<section class="part"><h2 class="no"><i>${n}</i>${t}</h2>${html}</section>`;
+const SHOW = {all: ['Companies checked', () => true], fit: ['Good fit', x => x.status === 'fit'], check: ['Not enough proof', x => x.status === 'check'], drop: ['Not a fit', x => x.status === 'drop'], email: ['Email found', x => !!x.email]};
 const DRAW = {
   dashboard() {
     return part(1, 'ICP-fit companies', this.companies()) + part(2, 'Review and send', this.review()) + part(3, 'Counters', counters()) + part('4, 5', "Conversations and the agent's reading", this.conversations())
@@ -155,12 +156,13 @@ const DRAW = {
     <div class="cols c2">${card('Recent conversations', R.conversations.slice().reverse().slice(0, 5).map(convRow).join('') || empty('No conversations yet', 'Send an email to start one.'), '<a href="#/conversations">See all</a>')}${card('Upcoming meetings', up.length ? meetRows(up) : empty('No upcoming meetings', 'A meeting appears here when a customer confirms a time.'), '<a href="#/meetings">See all</a>')}</div>`;
   },
   companies() {
-    const q = find.toLowerCase(), n = k => L.filter(x => k === 'all' || x.status === k).length;
-    const list = L.filter(x => (filter === 'all' || x.status === filter) && `${x.name} ${x.domain}`.toLowerCase().includes(q)).sort((a, b) => { const [k, d] = sort, u = a[k] ?? '', v = b[k] ?? ''; return (u < v ? -1 : u > v ? 1 : 0) * d; });
+    const q = find.toLowerCase(), n = k => L.filter(SHOW[k][1]).length;
+    const list = L.filter(x => SHOW[filter][1](x) && `${x.name} ${x.domain}`.toLowerCase().includes(q)).sort((a, b) => { const [k, d] = sort, u = a[k] ?? '', v = b[k] ?? ''; return (u < v ? -1 : u > v ? 1 : 0) * d; });
     const th = (k, t, c = '') => `<th${c}${sort[0] === k ? ` aria-sort="${sort[1] < 0 ? 'descending' : 'ascending'}"` : ''}><button data-sort="${k}">${t}${sort[0] === k ? (sort[1] < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
-    return `${S.events.length ? feed() : ''}<section class="card"><div class="head"><h2>Find new companies</h2><form class="row" id="own"><input id="site" placeholder="Check one: acme.com" aria-label="Company website"><button class="btn"${S.running ? ' disabled' : ''}>Check it</button></form><label class="row small">Check <select id="many" aria-label="How many new companies"><option>3</option><option selected>5</option><option>10</option></select> new</label><button class="btn main" data-do="run"${S.running ? ' disabled' : ''}>${S.running ? 'Searching' : 'Find companies'}</button></div><p class="small soft">The agent reads funding news, then each company's website, and keeps only what it can prove.</p></section>
-    <section class="card"><div class="head"><div class="tabs" role="group" aria-label="Show" style="margin-right:auto">${[['fit', 'Good fit'], ['check', 'Not enough proof'], ['drop', 'Not a fit'], ['all', 'All']].map(([k, t]) => `<button data-filter="${k}" aria-pressed="${k === filter}">${t} ${n(k)}</button>`).join('')}</div><input id="find" type="search" placeholder="Search companies" aria-label="Search companies" value="${esc(find)}"></div>
-    ${list.length ? `<div class="wide"><table><thead><tr>${th('name', 'Company')}${th('score', 'ICP score', ' class="num"')}<th>Status</th>${th('funding_round', 'Funding')}<th>Contact</th>${th('checked_at', 'Checked')}<th></th></tr></thead><tbody>${list.map(x => `<tr class="go" data-lead="${esc(x.domain)}"><td><b>${esc(x.name)}</b><small>${esc(x.domain)}</small></td><td class="num">${x.score}</td><td>${badge(...FIT[x.status] || [x.status])}</td><td>${esc((x.funding_round || '—').replace('_', ' ').replace(/^s/, 'S').replace(/ (\w)$/, m => m.toUpperCase()))}</td><td>${esc(x.contact_name || '—')}<small>${esc(x.contact_title || '')}</small></td><td>${date(x.checked_at)}</td><td><button class="btn" data-lead="${esc(x.domain)}">View proof</button></td></tr>`).join('')}</tbody></table></div>` : empty('No companies here', q ? 'Try a different search.' : 'Click Find companies to check new ones.')}</section>`;
+    return `${S.events.length && (S.running || !feedOff) ? feed() : ''}<section class="card"><div class="head"><h2>Find new companies</h2><form class="row" id="own"><input id="site" placeholder="Check one: acme.com" aria-label="Company website"><button class="btn"${S.running ? ' disabled' : ''}>Check it</button></form><label class="row small">Check <select id="many" aria-label="How many new companies"><option>3</option><option selected>5</option><option>10</option></select> new</label><button class="btn main" data-do="run"${S.running ? ' disabled' : ''}>${S.running ? 'Searching' : 'Find companies'}</button></div><p class="small soft">The agent reads funding news, then each company's website, and keeps only what it can prove.</p></section>
+    <div class="boxes" role="group" aria-label="Show companies">${Object.entries(SHOW).map(([k, [t]]) => `<button class="box" data-filter="${k}" aria-pressed="${k === filter}"><b>${n(k)}</b><span><i class="k-${k}"></i>${t}</span></button>`).join('')}</div>
+    <section class="card"><div class="head"><h2>${SHOW[filter][0]}</h2><input id="find" type="search"${listOff ? ' hidden' : ''} placeholder="Search companies" aria-label="Search companies" value="${esc(find)}"><button class="btn" data-do="list" aria-expanded="${!listOff}">${listOff ? 'Show' : 'Hide'}</button></div>
+    ${listOff ? '' : list.length ? `<div class="wide"><table><thead><tr>${th('name', 'Company')}${th('score', 'ICP score', ' class="num"')}<th>Status</th>${th('funding_round', 'Funding')}<th>Contact</th>${th('checked_at', 'Checked')}<th></th></tr></thead><tbody>${list.map(x => `<tr class="go" data-lead="${esc(x.domain)}"><td><b>${esc(x.name)}</b><small>${esc(x.domain)}</small></td><td class="num">${x.score}</td><td>${badge(...FIT[x.status] || [x.status])}</td><td>${esc((x.funding_round || '—').replace('_', ' ').replace(/^s/, 'S').replace(/ (\w)$/, m => m.toUpperCase()))}</td><td>${esc(x.contact_name || '—')}<small>${esc(x.contact_title || '')}</small></td><td>${date(x.checked_at)}</td><td><button class="btn" data-lead="${esc(x.domain)}">View proof</button></td></tr>`).join('')}</tbody></table></div>` : empty('No companies here', q ? 'Try a different search.' : 'Click Find companies to check new ones.')}</section>`;
   },
   review() {
     const list = R.review, n = R.undrafted.length;
@@ -221,7 +223,7 @@ function feed() {
     const c = by[e.domain || e.company] ||= (list.push({key: `f-${e.domain || e.company}`, name: e.company, steps: []}), list.at(-1));
     c.steps.push(e); c.last = e.text; if (e.step === 'decision') c.status = e.status; if (e.step === 'found' && !e.domain) c.status = 'drop';
   }
-  return card(S.running ? 'The agent is searching' : 'Last search', list.map(c => `<details class="co" data-key="${esc(c.key)}"${open[c.key] ? ' open' : ''}><summary><b>${esc(c.name)}</b><span class="now">${esc(c.last)}</span>${c.status ? badge(...FIT[c.status]) : badge(S.running ? 'Checking' : 'Not finished', 'b-ai')}</summary><ul>${c.steps.filter(e => e.step !== 'start' && !e.quiet).map(e => `<li>${esc(e.text)}${e.quote ? `: "${esc(e.quote)}"` : ''} ${e.url ? link(e.url, 'source') : ''}</li>`).join('')}</ul></details>`).join('') || `<p class="soft">${esc(note || 'Starting.')}</p>`, `<span class="small soft">${esc(S.error || (S.running ? note : `${list.length} checked`))}</span>`);
+  return card(S.running ? 'The agent is searching' : 'Last search', list.map(c => `<details class="co" data-key="${esc(c.key)}"${open[c.key] ? ' open' : ''}><summary><b>${esc(c.name)}</b><span class="now">${esc(c.last)}</span>${c.status ? badge(...FIT[c.status]) : badge(S.running ? 'Checking' : 'Not finished', 'b-ai')}</summary><ul>${c.steps.filter(e => e.step !== 'start' && !e.quiet).map(e => `<li>${esc(e.text)}${e.quote ? `: "${esc(e.quote)}"` : ''} ${e.url ? link(e.url, 'source') : ''}</li>`).join('')}</ul></details>`).join('') || `<p class="soft">${esc(note || 'Starting.')}</p>`, `<span class="small soft">${esc(S.error || (S.running ? note : `${list.length} checked`))}</span>${S.running ? '' : '<button class="btn" data-do="feed">Hide</button>'}`);
 }
 
 // ---------------------------------------------------------------- drawing: only when something changed, never while you type
@@ -258,6 +260,8 @@ const lead = d => { const x = L.find(l => l.domain === d); if (!x) return; $('dl
 const current = () => R.review.find(x => x.id === draftId);
 const DO = {
   fold() { const on = document.body.classList.toggle('slim'); try { localStorage.slim = on ? 1 : ''; } catch {} },
+  list() { listOff = !listOff; draw(true); },
+  feed() { feedOff = true; draw(true); },
   shut() { $('dlg').close(); },
   run() { start({sites: [], news: true, limit: +$('many').value}); },
   undo() { delete edits[draftId]; draw(true); },
@@ -266,7 +270,7 @@ const DO = {
   rejected() { const d = current(), reason = $('why').value; $('dlg').close(); job('reject', async () => { await call('/api/reject', {domain: d.domain, draft_id: d.id, reason}); delete edits[d.id]; return `Rejected the email for ${d.company}.`; }); },
   write() { const list = R.undrafted.slice(); job('write', async () => { for (const c of list) await call('/api/draft', {domain: c.domain}); return `${plural(list.length, 'email')} ready to read.`; }); }
 };
-async function start(body) { try { await call('/api/run', {ai: true, ...body}); toast('The agent started searching.'); document.activeElement?.blur(); await refresh(); return true; } catch (e) { toast(e.message, true); } }
+async function start(body) { try { await call('/api/run', {ai: true, ...body}); feedOff = false; toast('The agent started searching.'); document.activeElement?.blur(); await refresh(); return true; } catch (e) { toast(e.message, true); } }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-do],[data-conv],[data-draft],[data-filter],[data-sort],[data-lead]'), sum = e.target.closest('summary');
   if (sum?.parentElement.dataset.key) open[sum.parentElement.dataset.key] = !sum.parentElement.open;
@@ -276,7 +280,7 @@ document.addEventListener('click', e => {
   if (v.do) return DO[v.do]();
   if (v.conv) { picked = +v.conv; if (!['conversations', 'dashboard'].includes(page)) return location.hash = '#/conversations'; }
   if (v.draft) draftId = +v.draft;
-  if (v.filter) filter = v.filter;
+  if (v.filter) { filter = v.filter; listOff = false; }
   if (v.sort) sort = [v.sort, sort[0] === v.sort ? -sort[1] : v.sort === 'name' ? 1 : -1];
   if (v.lead) return lead(v.lead);
   draw(true);
