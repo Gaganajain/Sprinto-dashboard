@@ -1335,10 +1335,14 @@ class FakeGmail:
         self.box.append({"id": made["id"], "text": body, "at": 0, "last": made["last"]})
         return made
 
+    def mark(self):
+        return len(self.box)
+
     def write(self, text):
         self.box.append({"id": f"them{len(self.box)}", "text": text, "at": 0, "last": f"<them{len(self.box)}>"})
 
     def thread_replies(self, thread, seen=()):
+        self.reads = getattr(self, "reads", 0) + 1
         return [m for m in self.box if m["id"] not in seen]
 
     def replies(self, *args):
@@ -1390,6 +1394,19 @@ class Automatic(Base):
         self.ai.script = [("reply_and_ask", {"answer": "Sprinto collects evidence for you."})]
         self.cases.watch_once()
         self.assertEqual((len(self.box.sent), self.cases.watching["error"]), (2, ""))
+
+    def test_a_quiet_mailbox_is_not_read_again_and_again(self):
+        d, = self.store.drafts()
+        self.mail.do("send", {"domain": "fitco.com", "draft_id": d["id"], "subject": d["subject"], "body": d["body"]})
+        for _ in range(15):
+            self.cases.watch_once()
+        self.assertEqual(self.box.reads, 2)
+        self.assertEqual((self.cases.watching["on"], self.cases.watching["error"]), (True, ""))
+        self.box.write("Tell me more")
+        self.ai.read = {"reply_status": "interested", "agrees_to_call": False, "named_time": "", "summary": "x"}
+        self.ai.script = [("reply_and_ask", {"answer": "Sprinto collects evidence for you."})]
+        self.cases.watch_once()                                         # a new reply is answered at the very next look
+        self.assertEqual(len(self.box.sent), 2)
 
     def test_silence_is_handed_to_a_person(self):
         d, = self.store.drafts()
@@ -1704,6 +1721,13 @@ class Integrations(unittest.TestCase):
         query = web.calls[1][2]["params"]["q"]
         self.assertEqual(query, 'from:me@gmail.com subject:"SOC 2 at Fitco" after:1000')
         self.assertEqual(google.clean_reply("Yes\n\n-----Original Message-----\nold"), "Yes")
+
+    def test_over_gmails_limit_says_plainly_that_nothing_was_sent(self):
+        web = Web2({TOKEN: Answer(200, {"access_token": "t", "expires_in": 3600}), ("GET", "/profile"): Answer(200, {"emailAddress": "me@gmail.com"}),
+                    ("POST", "/messages/send"): Answer(403, {"error": {"message": "Quota exceeded for quota metric 'Total Query Cost'"}})})
+        with self.assertRaisesRegex(google.Transient, "nothing was sent"):
+            google.Gmail(google.Google(GOOGLE_ENV, web)).send("me@gmail.com", "s", "b")
+        self.assertEqual(sum("/messages" in c[1] for c in web.calls), 1)        # and it does not spend more of the limit looking
 
     def test_replies_come_back_to_your_inbox_and_only_your_inbox(self):
         env = {"RESEND_API_KEY": "re_x", "RESEND_FROM": "", "SENDER_NAME": "G", "TEST_EMAILS": "me@gmail.com", "REPLY_TO": "me@gmail.com"}

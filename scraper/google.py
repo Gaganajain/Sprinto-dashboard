@@ -71,7 +71,13 @@ class Google:
         if "has not been used" in why or "is disabled" in why:
             name = "Gmail API" if "gmail" in url else "Google Calendar API"
             raise Permanent(f"The {name} is switched off in your Google Cloud project. Open it there and click Enable, then wait a minute.")
+        if r.status_code == 429 or r.status_code == 403 and re.search(r"quota|rate limit", why, re.I):
+            raise OverLimit("Google's limit for this minute is used up, so nothing was sent or changed. Try again in a minute")
         raise from_status("Google", r.status_code, why)
+
+
+class OverLimit(Transient):
+    """Google turned the request away before doing anything, so it is safe to ask again later."""
 
 
 class GoogleCalendar:
@@ -147,6 +153,10 @@ class Gmail:
             self.g.address = self.g.api("GET", f"{GMAIL}/profile").json()["emailAddress"].lower()
         return self.g.address
 
+    def mark(self):
+        """A number that changes whenever anything in the mailbox changes. Asking is the cheapest call Gmail has."""
+        return self.g.api("GET", f"{GMAIL}/profile").json().get("historyId")
+
     def send(self, to, subject, body, name="", thread=None):
         """Sends one email. thread: {id, last} of the conversation it belongs to. Returns {id, thread, last}."""
         mail = EmailMessage()
@@ -160,6 +170,8 @@ class Gmail:
         started = time.time()
         try:
             made = self.g.api("POST", f"{GMAIL}/messages/send", json=packed).json()
+        except OverLimit:
+            raise
         except Transient:                               # it may have gone out all the same: look before anyone tries again
             made = self._find_sent(to, subject, body, started)
             if not made:

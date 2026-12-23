@@ -263,6 +263,7 @@ class Cases:
         self.store, self.env, self.send_mail, self.options, self.busy = store, env, send, options, threading.Lock()
         self.services, self.gmail = services, gmail
         self.watching = {"on": False, "at": None, "error": ""}
+        self.looked = {"mark": None, "times": 0, "at": 0}
         self.ai = ai or (lambda env: writer(env, env["GEMINI_MODEL"], log))
         self.rules = load_agent_rules()
 
@@ -406,9 +407,22 @@ class Cases:
         return {"id": case["id"], "found": len(new), "handled": handled}
 
     def watch_once(self):
-        """One look at every open conversation. This is what lets the agent answer by itself, with no page open."""
-        if not self.gmail(self.env()):
+        """One look at every open conversation. This is what lets the agent answer by itself, with no page open.
+        Reading them all is costly, so it is done when the mailbox has changed (twice, as Gmail's search can lag) and once a minute."""
+        gmail, clock = self.gmail(self.env()), time.monotonic()
+        if not gmail:
             self.watching = {"on": False, "at": None, "error": ""}
+            return
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        try:
+            mark = gmail.mark()                 # before reading, so a reply that lands meanwhile is seen next time
+        except (Transient, Permanent) as e:
+            self.watching = {"on": True, "at": now, "error": f"Gmail could not be read: {e}"}
+            return
+        if mark != self.looked["mark"]:
+            self.looked = {"mark": mark, "times": 0, "at": 0}
+        if self.looked["times"] >= 2 and clock - self.looked["at"] < 60:
+            self.watching = {"on": True, "at": now, "error": ""}
             return
         error, old = "", datetime.now(timezone.utc) - timedelta(hours=self.rules["limits"]["silent_hours"])
         for case in self.store.cases():
@@ -424,6 +438,7 @@ class Cases:
             except Exception as e:
                 log(f"Case {case['id']}: {e!r}")
                 error = "Something went wrong while answering a reply. It will be tried again."
+        self.looked = {"mark": mark, "times": 0 if error else self.looked["times"] + 1, "at": clock}
         self.watching = {"on": True, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "error": error}
 
     def watch(self, every=4):
