@@ -1,5 +1,6 @@
 """The Test bot: you play the customer and the real agent answers. Nothing leaves this file: each chat has its own
-throwaway database, a pretend inbox, and no Google or Zoho, so it can never email, book or change the dashboard."""
+throwaway database, a pretend inbox, and no Google or Zoho, so it can never email, book or change the
+dashboard. The only thing saved is what the AI calls cost."""
 import re
 import tempfile
 import threading
@@ -8,6 +9,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 from .agent import ReplyAgent, Services, load_agent_rules, new_state
+from .costs import track
 from .mail import MailError, ask_gemini, load_email_rules
 from .store import Store
 
@@ -116,7 +118,9 @@ class TestBot:
         case = next(c for c in store.cases() if c["id"] == chat["case"])
         if case["status"] in ("booked", "closed"):
             raise MailError("This conversation is finished. Start again to try another reply.")
-        agent = ReplyAgent(store, self.ai(env), lambda to, subject, mail: sent.append(mail), env, self.rules, services=Services(),
+        op = uuid.uuid4().hex                           # only the cost of a practice reply is saved outside the chat
+        count = lambda ai: track(ai, self.real, "test", chat["lead"]["name"], op)
+        agent = ReplyAgent(store, count(self.ai(env)), lambda to, subject, mail: sent.append(mail), env, self.rules, services=Services(),
                            **self.options)
         done = agent.run(case, chat["lead"], text)
         store.save_turn(case["id"], done["state"], done["status"], done["reason"], done["events"])
@@ -130,7 +134,7 @@ class TestBot:
             note = "The meeting is booked, so there is nobody left to convince."
         else:
             try:
-                score = convincing(self.judge(env), text, "\n\n".join(sent))
+                score = convincing(count(self.judge(env)), text, "\n\n".join(sent))
             except MailError:                           # the answer still counts; only its score is missing
                 note = "The score did not arrive this time. The agent's answer is not affected."
         return {"emails": sent, "label": LABELS.get(read["label"], read["label"]), "key": read["label"], "why": read["label_reason"],

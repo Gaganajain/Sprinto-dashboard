@@ -156,7 +156,14 @@ gives the second opinion for the disagreement score. `CLAUDE_MODEL` picks anothe
 
 ## Pages and the Test bot
 
-The left menu has Find companies, Review and send, Conversations, Test bot and Dashboard (everything on one page).
+The left menu has Find companies, Review and send, Conversations, Test bot, AI cost and Dashboard (everything on one page).
 On the Test bot page you play the customer: the real agent answers, and a second model scores how convincing the answer is
 (answers what they said, good reason, no pressure, easy next step). Each test chat has its own throwaway database, with no Gmail,
 calendar or CRM connected, so nothing is sent or booked (`scraper/testbot.py`).
+
+## AI cost
+
+Every AI answer reports how many tokens it read and wrote. `scraper/costs.py` saves that with the job it was for, and multiplies
+it by the official prices in `config/prices.yaml` (update them there if they change). The AI cost page shows the cost of one company
+checked, one email, one score and one reply, each search, every call, and an estimate for bigger numbers. Gemini is shown at its paid
+price even on the free plan. Calls made before this was added, and calls that failed, are not counted.

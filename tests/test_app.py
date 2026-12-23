@@ -12,7 +12,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import base64
-from scraper import testbot
+from scraper import costs, testbot
 from scraper import agent, claude, contacts, extract, feedback, google, mail, qualify, schedule, sources, zoho
 from scraper.failures import Permanent, Transient
 from scraper.pipeline import Pipeline
@@ -473,6 +473,7 @@ class Api(Base):
         self.assertIn(b"Lead Dashboard", self.call("/details")[1])
         self.assertEqual(json.loads(self.call("/api/test")[1]), {"companies": []})
         self.assertEqual(self.call("/api/test/start", {})[0], 400)
+        self.assertEqual(json.loads(self.call("/api/costs")[1])["total"]["calls"], 0)
         self.assertEqual(self.call("/api/run", {"sites": [], "news": False})[0], 400)
         self.assertEqual(self.call("/api/run", ["not a dict"])[0], 400)
         self.assertEqual(self.call("/api/run", {"sites": ["fitco.com", "jsonly.com"]})[0], 202)
@@ -780,6 +781,72 @@ class Practice(Base):
             self.bot.do("start", {})
         self.assertEqual(len(self.bot.chats), testbot.KEEP)
         self.assertNotIn(first["id"], self.bot.chats)
+
+
+class Costs(Base):
+    PRICES = {"checked": "today", "rupees_per_dollar": 100, "models": {"big": {"name": "Big", "input": 4, "output": 20}, "small": {"name": "Small", "input": 0.3, "output": 2.5}}}
+
+    def test_tokens_become_money(self):
+        note = lambda job, op, company="": costs.track(FakeAi(), self.store, job, company, op).note
+        note("draft", "a", "Fitco")("big", 1_000_000, 100_000)       # $4 + $2
+        note("draft", "b")("big", 500_000, 0)                        # $2
+        note("draft", "b")("small", 1_000_000, 0)                    # $0.30
+        note("find", "s1")("small", 2_000_000, 400_000)              # $0.60 + $1
+        note("find", "running")("small", 9_000_000, 0)
+        note("reply", "r")("mystery", 10, 10)
+        self.store.save_ai_run("s1", "2026-12-23T00:00:00+00:00", 40, 4)
+        s = costs.summary(self.store, self.PRICES)
+        jobs = {j["key"]: j for j in s["jobs"]}
+        self.assertAlmostEqual(jobs["draft"]["each"], (6 + 2.3) * 100 / 2)
+        self.assertEqual((jobs["draft"]["count"], jobs["draft"]["calls"], jobs["draft"]["models"]), (2, 3, ["Big", "Small"]))
+        self.assertAlmostEqual(jobs["find"]["each"], 1.6 * 100 / 4)              # a search still running is left out of the average
+        self.assertAlmostEqual(s["total"]["rupees"], (8.3 + 1.6 + 2.7) * 100)    # but it is in the total
+        self.assertEqual((s["unpriced"], s["recent"][0]["rupees"], jobs["score"]["each"]), (["mystery"], None, None))
+        self.assertAlmostEqual(s["runs"][0]["rupees"], 160)
+
+    def test_an_empty_start_and_a_broken_store(self):
+        s = costs.summary(self.store)
+        self.assertEqual((s["total"]["calls"], s["since"], s["runs"]), (0, None, []))
+        self.assertTrue({"claude-opus-5-6", extract.SPARE_MODEL, extract.WRITER_MODEL} <= set(costs.load_prices()["models"]))
+        costs.track(FakeAi(), None, "draft").note("big", 1, 1)      # must not raise
+        self.assertIsNone(costs.track(None, self.store, "draft"))
+
+    def test_both_kinds_of_model_report_their_tokens(self):
+        from unittest.mock import patch
+        seen = []
+        g = extract.Gemini("k", "gemini-3.5-flash-lite")
+        g.note = lambda *a: seen.append(a)
+
+        class Reply:
+            def __init__(self, status, body):
+                self.status_code, self.body = status, body
+
+            def json(self):
+                return self.body
+        used = {"promptTokenCount": 50, "candidatesTokenCount": 7, "thoughtsTokenCount": 3}
+        good = Reply(200, {"candidates": [{"content": {"parts": [{"text": "{}"}]}}], "usageMetadata": used})
+        with patch.object(extract.requests, "post", side_effect=[Reply(429, {}), good]):
+            g.ask("p", {})
+        self.assertEqual(seen, [(extract.SPARE_MODEL, 50, 10)])                  # the model that really answered
+        ai = ClaudeWrites().claude([{"type": "text", "text": "{}"}])
+        costs.track(ai, self.store, "draft", "Fitco")
+        ai.ask("p", mail.DRAFT_SCHEMA)
+        ai.backup.note("small", 5, 6)
+        self.assertEqual([(c["model"], c["tokens_in"], c["tokens_out"], c["company"]) for c in self.store.ai_calls()],
+                         [("claude-opus-5-6", 1, 1, "Fitco"), ("small", 5, 6, "Fitco")])
+
+    def test_hunter_credits_are_asked_rarely_and_failures_keep_the_last_number(self):
+        clock, answers = [0], [{"data": {"reset_date": "2027-01-18", "requests": {"credits": {"used": 45, "available": 60, "remaining": 15}}}}, {}]
+        asked = []
+
+        class Reply:
+            def json(self):
+                return answers[min(len(asked), 2) - 1]
+        h = costs.HunterCredits(lambda *a, **k: asked.append(1) or Reply(), lambda: clock[0])
+        self.assertIsNone(h.left(""))
+        self.assertEqual((h.left("k")["left"], h.left("k")["total"], len(asked)), (15, 60, 1))
+        clock[0] = 400
+        self.assertEqual((h.left("k")["left"], len(asked)), (15, 2))
 
 
 class Flaky(FakeResend):

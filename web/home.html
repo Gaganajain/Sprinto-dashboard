@@ -63,6 +63,8 @@ body:not([data-page=dashboard]) .scroll{max-height:none}[data-page=review] #s2{m
 .safe{margin:0 0 14px;padding:10px 14px;border-radius:8px;background:#d9f2e1;color:#14602f}
 .say{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.say label{font-weight:700}.say .picks{margin:8px 0}.say textarea.edit{min-height:76px}
 .meter{margin:10px 0}.meter div{display:flex;justify-content:space-between;gap:10px}.meter i{display:block;height:7px;margin:4px 0;border-radius:4px;background:var(--cream)}.meter i::before{content:"";display:block;width:var(--w);height:100%;border-radius:4px;background:var(--gold)}.meter small{color:var(--soft);font-size:13px}
+.gap{margin-bottom:14px}.wide{overflow-x:auto}.wide table{min-width:680px}#chow table{min-width:420px}.wide td,.wide th{padding-right:16px;overflow-wrap:normal;word-break:normal}.wide td:last-child,.wide th:last-child{padding-right:4px}#cjobs td:first-child{min-width:180px}.num{text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap}.wide small{display:block;color:var(--soft)}[data-page=costs] #sub{display:none}[data-page=costs] #ccalls{max-height:420px}
+.scale{display:flex;flex-wrap:wrap;gap:12px}.scale label{font-size:13.5px;color:var(--soft)}.scale input{display:block;width:140px;margin-top:3px;padding:8px 10px;border:1px solid #bdb39b;border-radius:8px;color:var(--ink)}
 .did{margin:4px 0 0;padding-left:20px}
 #work{margin-bottom:14px;border-color:var(--gold)}
 .co{border-top:1px solid var(--line)}.co summary{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:9px 2px;cursor:pointer;list-style:none}.co summary::-webkit-details-marker{display:none}
@@ -81,7 +83,7 @@ body:not([data-page=dashboard]) .scroll{max-height:none}[data-page=review] #s2{m
 </head>
 <body data-page="companies">
 <nav class="side" aria-label="Pages"><p class="brand">Sprinto outreach agent</p>
-  <a href="#/companies">Find companies</a><a href="#/review">Review and send<span class="count" id="waiting" hidden></span></a><a href="#/conversations">Conversations</a><a href="#/test">Test bot</a><a href="#/dashboard">Dashboard</a>
+  <a href="#/companies">Find companies</a><a href="#/review">Review and send<span class="count" id="waiting" hidden></span></a><a href="#/conversations">Conversations</a><a href="#/test">Test bot</a><a href="#/costs">AI cost</a><a href="#/dashboard">Dashboard</a>
   <div class="rest"><a href="/details">More details</a><a href="/evals">Evals</a></div></nav>
 <div class="wrap">
   <header><div><h1 id="title">Find companies</h1><p class="sub" id="sub">Loading</p></div>
@@ -101,7 +103,7 @@ body:not([data-page=dashboard]) .scroll{max-height:none}[data-page=review] #s2{m
     <section class="card" id="s2" data-on="review"><h2><span class="n">2</span>Review and send</h2><div id="review"></div></section>
   </div>
 
-  <section class="card grid" id="s3" data-on="" style="gap:0"><h2><span class="n">3</span>Counters</h2><div class="tiles" id="tiles"></div></section>
+  <section class="card grid" id="s3" data-on="" style="gap:0"><h2><span class="n">3</span>Counters</h2><div class="tiles" id="tiles"></div><p class="note" id="costline" hidden></p></section>
 
   <div class="grid three" data-on="conversations">
     <section class="card" id="s4"><h2><span class="n">4</span>Conversations</h2><div class="convs" id="convs"></div><p class="note">New replies appear on their own</p></section>
@@ -117,6 +119,20 @@ body:not([data-page=dashboard]) .scroll{max-height:none}[data-page=review] #s2{m
         <textarea class="edit" id="treply" maxlength="2000" placeholder="Type any reply, or pick one above"></textarea>
         <div class="actions"><button class="gold" id="tsend">Send reply to the agent</button></div><p class="note" id="tnote" role="status"></p></form></section>
     <section class="card"><h2>How convincing was the agent?</h2><div id="tresult"></div></section>
+  </div>
+
+  <div id="costs" data-on="costs" data-only>
+    <section class="card gap"><div class="tiles" id="ctotals"></div><p class="note" id="csince"></p></section>
+    <section class="card gap"><h2>What each job costs</h2><div class="wide" id="cjobs"></div></section>
+    <div class="trial">
+      <section class="card gap"><h2>What if we scale?</h2><div class="scale" id="cscale">
+        <label>Companies checked <input type="number" id="nfind" min="0" max="1000000" value="1000"></label><label>Emails written <input type="number" id="ndraft" min="0" max="1000000" value="100"></label><label>Replies answered <input type="number" id="nreply" min="0" max="1000000" value="30"></label></div>
+        <p style="margin:12px 0 0"><span class="big" id="cguess" aria-live="polite"></span></p><p class="note" id="cguessnote"></p></section>
+      <section class="card gap" style="position:static"><h2>Which AI the money goes to</h2><div id="cmodels"></div></section>
+    </div>
+    <section class="card gap"><h2>Cost of each search</h2><div class="wide" id="cruns"></div></section>
+    <section class="card gap"><h2>Every AI call, newest first</h2><div class="scroll wide" id="ccalls"></div></section>
+    <section class="card gap"><h2>How this is worked out</h2><div id="chow"></div></section>
   </div>
 
   <div class="grid last" data-on="">
@@ -294,7 +310,7 @@ async function load() {
 }
 async function loadWork() { try { drawWork(await call('/api/state')); } catch {} }
 // ------------------------------------------------ pages: each shows some of the sections, the dashboard shows them all
-const PAGES = {companies: 'Find companies', review: 'Review and send', conversations: 'Conversations', test: 'Test bot', dashboard: 'Dashboard'};
+const PAGES = {companies: 'Find companies', review: 'Review and send', conversations: 'Conversations', test: 'Test bot', costs: 'AI cost', dashboard: 'Dashboard'};
 function showPage() {
   const asked = location.hash.replace(/^#\/?/, ''), page = PAGES[asked] ? asked : 'companies';
   document.body.dataset.page = page; $('title').textContent = PAGES[page]; document.title = `${PAGES[page]}: Sprinto outreach agent`;
@@ -303,6 +319,7 @@ function showPage() {
   scrollTo({top: 0, behavior: 'instant'});
   if (data) { drawPicked(); drawDisagree(); }
   if (page === 'test' && !test) startTest();
+  if (page === 'costs' || page === 'dashboard' && data) loadCosts();
 }
 addEventListener('hashchange', showPage);
 
@@ -350,7 +367,44 @@ $('tform').addEventListener('submit', e => { e.preventDefault(); answerTest(); }
 $('treply').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); answerTest(); } });
 $('tpicks').addEventListener('click', e => { if (e.target.closest('button')) { $('treply').value = e.target.textContent; $('treply').focus(); } });
 $('again').addEventListener('click', startTest); $('tcompany').addEventListener('change', startTest);
-showPage();
+// ------------------------------------------------ what the AI costs
+let costs = null;
+const count = n => Math.round(n).toLocaleString('en-IN');
+const rupees = v => v == null ? 'No price' : v === 0 ? '₹0' : v < 0.01 ? 'under ₹0.01' : `₹${v.toLocaleString('en-IN', {minimumFractionDigits: v < 1000 ? 2 : 0, maximumFractionDigits: v < 1000 ? 2 : 0})}`;
+const table = (heads, rows) => `<table><thead><tr>${heads.map(([t, n]) => `<th${n ? ' class="num"' : ''}>${t}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((v, i) => `<td${heads[i][1] ? ' class="num"' : ''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const when = at => new Date(at).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+function drawGuess() {
+  const parts = [['find', 'nfind', 'checking companies'], ['draft', 'ndraft', 'writing emails'], ['reply', 'nreply', 'answering replies']];
+  let sum = 0; const missing = [];
+  for (const [key, id, name] of parts) {
+    const n = Math.max(0, +$(id).value || 0), job = costs.jobs.find(j => j.key === key), each = job.each ?? (key === 'reply' ? costs.jobs.find(j => j.key === 'test').each : null);
+    if (n && each == null) missing.push(name); else sum += n * (each || 0);
+  }
+  $('cguess').textContent = missing.length === 3 ? 'Not known yet' : `About ${rupees(sum)}`;
+  $('cguessnote').textContent = (missing.length ? `Not included, because it has not been measured yet: ${missing.join(', ')}. ` : '') + (+$('nreply').value && costs.jobs.find(j => j.key === 'reply').each == null && !missing.includes('answering replies') ? 'Replies use the Test bot average until a real reply is measured. ' : '') + 'It multiplies the measured averages above. AI cost only: hosting, Hunter.io and people are not included.';
+}
+function drawCosts() {
+  const c = costs, t = c.total, h = c.hunter;
+  $('ctotals').innerHTML = [[rupees(t.rupees), 'Total AI cost'], [count(t.calls), 'AI calls made'], [count(t.tokens_in + t.tokens_out), 'Tokens used'], [h ? `${count(h.left)} of ${count(h.total)}` : '—', `Hunter.io credits left${h?.resets ? `, resets ${new Date(h.resets).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}` : ''}`]].map(([n, x]) => `<div class="tile"><b>${n}</b><span>${esc(x)}</span></div>`).join('');
+  $('csince').textContent = c.since ? `Counting started ${when(c.since)}. AI calls before that were not measured.` : 'Counting starts with the next AI call.';
+  $('cjobs').innerHTML = table([['Job'], ['AI used'], ['Times done', 1], ['AI calls', 1], ['Tokens each time', 1], ['Cost each time', 1], ['Total', 1]], c.jobs.map(j => [`<b>${esc(j.name)}</b><small>${esc(j.what)}</small>`, esc(j.models.join(', ')) || '—', count(j.count), count(j.calls), j.tokens_each == null ? '—' : count(j.tokens_each), j.each == null ? 'Not measured yet' : `<b>${rupees(j.each)}</b><small>per ${esc(j.unit)}</small>`, rupees(j.rupees)]));
+  const most = Math.max(...c.models.map(m => m.rupees), 0);
+  $('cmodels').innerHTML = c.models.slice().sort((a, b) => b.rupees - a.rupees).map(m => `<div class="meter"><div><b>${esc(m.name)}</b><span>${rupees(m.rupees)}</span></div><i style="--w:${most ? m.rupees / most * 100 : 0}%"></i><small>${count(m.calls)} calls, ${count(m.tokens_in)} tokens read, ${count(m.tokens_out)} written</small></div>`).join('') || '<p class="empty">No AI calls yet.</p>';
+  $('cruns').innerHTML = c.runs.length ? table([['Search'], ['Companies', 1], ['Time taken', 1], ['AI calls', 1], ['Tokens', 1], ['Cost', 1]], c.runs.map(r => [when(r.at), count(r.companies), r.seconds < 90 ? `${r.seconds} s` : `${Math.round(r.seconds / 60)} min`, count(r.calls), count(r.tokens_in + r.tokens_out), `<b>${rupees(r.rupees)}</b>`])) : '<p class="empty">No search measured yet. Click Find companies once, and its cost appears here.</p>';
+  $('ccalls').innerHTML = c.recent.length ? table([['Time'], ['Job'], ['Company'], ['AI model'], ['Tokens read', 1], ['Tokens written', 1], ['Cost', 1]], c.recent.map(r => [when(r.at), esc(r.job), esc(r.company) || '—', esc(r.model), count(r.tokens_in), count(r.tokens_out), rupees(r.rupees)])) : '<p class="empty">No AI calls yet.</p>';
+  $('chow').innerHTML = `<p style="margin:0 0 10px">A token is a small piece of text, about three quarters of an English word. The AI charges for tokens it reads and, at a higher price, for tokens it writes. Each AI reports its own token count with every answer.</p><div class="wide">${table([['AI model'], ['Price to read 1 million tokens', 1], ['Price to write 1 million tokens', 1]], c.prices.map(p => [esc(p.name), `$${p.input.toFixed(2)}`, p.output ? `$${p.output.toFixed(2)}` : '—']))}</div>
+    <p class="note">Official paid prices, checked ${esc(c.checked)}, at ₹${c.rate} to the dollar. Gemini has a free plan with a daily limit; on that plan its real bill is ₹0, and this page shows what it would cost when paid. Calls that failed or timed out are not counted.${c.unpriced.length ? ` No price is set for: ${esc(c.unpriced.join(', '))}.` : ''}</p>`;
+  drawGuess();
+}
+async function loadCosts() {
+  try { costs = await call('/api/costs'); } catch (e) { if (!costs) $('csince').textContent = e.message; return; }
+  if (document.body.dataset.page === 'costs') drawCosts();
+  $('costline').hidden = !costs.total.calls;
+  $('costline').innerHTML = `AI cost so far: <b>${rupees(costs.total.rupees)}</b> for ${count(costs.total.calls)} AI calls. <a href="#/costs">See the details</a>`;
+}
+$('cscale').addEventListener('input', () => costs && drawGuess());
+setInterval(() => { if (!document.hidden && ['costs', 'dashboard'].includes(document.body.dataset.page)) loadCosts(); }, 5000);
+showPage(); if (document.body.dataset.page === 'dashboard') loadCosts();
 
 (async function loop() { if (!document.hidden) await Promise.all([load(), loadWork()]); setTimeout(loop, running ? 1000 : 2500); })();
 addEventListener('resize', () => data && drawDisagree());

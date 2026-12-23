@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS bookings (
   created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS crm (
   id INTEGER PRIMARY KEY, case_id INTEGER, domain TEXT, outcome TEXT, note TEXT, state TEXT, logged_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ai_calls (
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, op TEXT, job TEXT, company TEXT, model TEXT, tokens_in INTEGER, tokens_out INTEGER);
+CREATE TABLE IF NOT EXISTS ai_runs (id INTEGER PRIMARY KEY, op TEXT, at TEXT NOT NULL, seconds INTEGER, companies INTEGER);
 """
 
 
@@ -71,6 +74,23 @@ class Store:
                 yield db
         finally:
             db.close()
+
+    def save_ai_call(self, op, job, company, model, tokens_in, tokens_out):
+        with self._open() as db:
+            db.execute("INSERT INTO ai_calls (at, op, job, company, model, tokens_in, tokens_out) VALUES (?,?,?,?,?,?,?)",
+                       (now(), op, job, company, model, tokens_in, tokens_out))
+
+    def ai_calls(self):
+        with self._open() as db:
+            return [dict(r) for r in db.execute("SELECT * FROM ai_calls ORDER BY id")]
+
+    def save_ai_run(self, op, at, seconds, companies):
+        with self._open() as db:
+            db.execute("INSERT INTO ai_runs (op, at, seconds, companies) VALUES (?,?,?,?)", (op, at, seconds, companies))
+
+    def ai_runs(self):
+        with self._open() as db:
+            return [dict(r) for r in db.execute("SELECT op, at, seconds, companies FROM ai_runs ORDER BY id")]
 
     def start_run(self, source):
         with self._open() as db:

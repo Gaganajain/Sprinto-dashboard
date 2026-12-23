@@ -21,6 +21,7 @@ def plain_schema(schema):
 class Claude:
     def __init__(self, key, model="", backup=None, log=print, client=None):
         self.model, self.backup, self.log = model or MODEL, backup, log
+        self.note = lambda model, tokens_in, tokens_out: None       # costs.track replaces this to count the tokens
         self.client = client or anthropic.Anthropic(api_key=key, timeout=30.0, max_retries=1)
 
     def ask(self, prompt, schema, **options):
@@ -51,7 +52,9 @@ class Claude:
         return self.backup.embed(text)
 
     def _create(self, prompt, **options):
-        return self.client.messages.create(model=self.model, max_tokens=8000, messages=[{"role": "user", "content": prompt}], **options)
+        r = self.client.messages.create(model=self.model, max_tokens=8000, messages=[{"role": "user", "content": prompt}], **options)
+        self.note(self.model, r.usage.input_tokens, r.usage.output_tokens)      # thinking is inside output_tokens
+        return r
 
     def _or_backup(self, call, backup):
         try:

@@ -8,12 +8,15 @@ import sqlite3
 import sys
 import threading
 import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import mail as mail_module
 from .agent import ReplyAgent, Services, describe_tools, load_agent_rules, new_state
+from . import costs
 from .contacts import Hunter
 from .claude import writer
+from .costs import track
 from .extract import SPARE_MODEL, WRITER_MODEL, Gemini, GeminiError
 from .failures import Permanent, Transient
 from .feedback import change_share, most_similar, role_of, weekly
@@ -80,9 +83,15 @@ class Runner:
             self.state.update(changes)
 
     def _work(self, sites, news, limit, ai):
-        error = ""
+        error, found, began, at = "", [], time.time(), datetime.now(timezone.utc).isoformat(timespec="seconds")
+        op = uuid.uuid4().hex                           # every AI call of this search is counted together
+
+        def build():
+            pipeline = self.build(self.store, ai)
+            track(pipeline.gemini, self.store, "find", op=op)
+            return pipeline
         try:
-            found = self.build(self.store, ai).run(sites, news, limit, self._progress)
+            found = build().run(sites, news, limit, self._progress)
             # The shortlist needs at least 3 good fits. With fewer, the agent checks more companies from the news by itself
             for again in range(2, 2 + EXTRA_PASSES):
                 fits = len([x for x in self.store.leads(set(found)) if x["status"] == "fit"]) if news else \
@@ -92,7 +101,7 @@ class Runner:
                 self._progress(event={"step": "news", "text": f"{fits} good fit{'' if fits == 1 else 's'} so far, and the shortlist "
                                                               f"needs {MIN_FITS}. Checking more companies from the news (pass {again})."})
                 try:
-                    more = self.build(self.store, ai).run((), True, limit, self._progress)
+                    more = build().run((), True, limit, self._progress)
                 except Exception as e:                  # the companies already found are kept
                     self._progress(event={"step": "news", "text": f"Could not check more companies: {e}"})
                     break
@@ -105,6 +114,10 @@ class Runner:
         except Exception as e:
             log(f"Run failed: {e!r}")
             error = str(e)
+        try:
+            self.store.save_ai_run(op, at, round(time.time() - began), len(set(found)))
+        except Exception as e:                      # counting must never leave the search looking unfinished
+            log(f"The cost of this search was not saved: {e!r}")
         self._progress(running=False, stage="failed" if error else "done", current=None, error=error,
                        event={"step": "end", "text": error or "Finished."})
 
@@ -168,7 +181,7 @@ class Mail:
         env, rules, drafts = self.env(), load_email_rules(), self.store.drafts()
         if any(d["domain"] == lead["domain"] and d["outcome"] == "open" for d in drafts):
             raise MailError("Send or reject the draft you have first.")
-        ai, role = self.ai(env), role_of(lead, load_rules())
+        ai, role = track(self.ai(env), self.store, "draft", lead["name"]), role_of(lead, load_rules())
         context, vector = f"{role}\n{facts_about(lead)}", []
         try:
             vector = ai.embed(context) if ai else []
@@ -219,7 +232,7 @@ class Mail:
         draft = self._draft(lead, body)
         if draft["outcome"] == "open":
             raise MailError("The score appears after you send the email.")
-        self.store.set_score(draft["id"], *score_email(self.ai(self.env()), lead, draft["subject"], draft["body"],
+        self.store.set_score(draft["id"], *score_email(track(self.ai(self.env()), self.store, "score", lead["name"]), lead, draft["subject"], draft["body"],
                                                        load_email_rules(), self.past(but=draft["id"])))
         return {"id": draft["id"]}
 
@@ -329,8 +342,10 @@ class Cases:
             made = self.send_mail(env, to, subject, mail, domains, **thread)
             if made:
                 self.store.follow(case["id"], made)
-        agent = ReplyAgent(self.store, self.ai(env), send, env, self.rules, services=self.services(env, domains),
-                           checker=Gemini(env["GEMINI_API_KEY"], SPARE_MODEL, timeout=20, tries=1) if env.get("GEMINI_API_KEY") else None,
+        op = uuid.uuid4().hex                           # both models work on the same reply, so they are counted together
+        count = lambda ai: track(ai, self.store, "reply", lead["name"], op)
+        agent = ReplyAgent(self.store, count(self.ai(env)), send, env, self.rules, services=self.services(env, domains),
+                           checker=count(Gemini(env["GEMINI_API_KEY"], SPARE_MODEL, timeout=20, tries=1)) if env.get("GEMINI_API_KEY") else None,
                            received=received, **self.options)
         done = agent.run(case, lead, text)
         self.store.save_turn(case["id"], done["state"], done["status"], done["reason"], done["events"])
@@ -451,6 +466,7 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
     bot = bot or TestBot(store, cases.env, cases.ai, lambda env: Gemini(env["GEMINI_API_KEY"], SPARE_MODEL, timeout=20, tries=2)
                          if env.get("GEMINI_API_KEY") else cases.ai(env))
     limits = limits or Limits(HOURLY)
+    credits = costs.HunterCredits()
     icp = load_rules()
     names = {k: PHRASES.get(k, k.replace("_", " ")) for k in icp["signals"]}
     names["already_certified"] = "already has a certificate"
@@ -496,6 +512,8 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
                 self.reply(200, {**mail.info(), "public": bool(public)})
             elif path == "/api/agent":
                 self.reply(200, cases.info())
+            elif path == "/api/costs":
+                self.reply(200, {**costs.summary(store), "hunter": credits.left(cases.env().get("HUNTER_API_KEY"))})
             elif path == "/api/test":
                 self.reply(200, {"companies": bot.companies()})
             elif path == "/api/results":

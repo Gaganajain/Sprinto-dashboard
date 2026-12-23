@@ -83,6 +83,15 @@ class Gemini:
         """timeout and tries: how long to wait for an answer. A live demo wants these short."""
         self.key, self.model = key, model or "gemini-3.5-flash-lite"
         self.timeout, self.tries = timeout, tries
+        self.note = lambda model, tokens_in, tokens_out: None       # costs.track replaces this to count the tokens
+
+    def _count(self, model, r):
+        """Google charges for what it read and wrote, thinking included, even if the answer turns out unusable."""
+        try:
+            used = r.json().get("usageMetadata") or {}
+            self.note(model, used.get("promptTokenCount"), (used.get("candidatesTokenCount") or 0) + (used.get("thoughtsTokenCount") or 0))
+        except (ValueError, AttributeError, TypeError):
+            pass
 
     def ask(self, prompt, schema, tries=None, temperature=0.1):
         return self._patiently(lambda: self._ask(prompt, schema, temperature), tries or self.tries)
@@ -121,6 +130,7 @@ class Gemini:
             except (ValueError, KeyError, TypeError, AttributeError):
                 why = ""
             raise GeminiError(f"HTTP {r.status_code} {why}".strip())
+        self._count(model, r)
         try:
             return r.json()["candidates"][0]["content"]["parts"]
         except (KeyError, IndexError, TypeError, ValueError):
@@ -154,6 +164,7 @@ class Gemini:
                               json={"content": {"parts": [{"text": text[:8000]}]}, "output_dimensionality": 768})
             if r.status_code != 200:
                 raise GeminiError(f"HTTP {r.status_code}")
+            self._count("gemini-embedding-2", r)
             return [round(float(x), 5) for x in r.json()["embedding"]["values"]]
         except requests.RequestException as e:
             raise GeminiError(type(e).__name__) from None
