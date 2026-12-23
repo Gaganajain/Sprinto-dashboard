@@ -612,7 +612,7 @@ function drawScore() {
   if (!d) { box.innerHTML = `${head}<p class="soft" style="margin-top:6px">Draft an email. Its score appears after you send it.</p>`; return; }
   if (d.outcome === 'open') { box.innerHTML = `${head}<p class="soft" style="margin-top:6px">The score appears after you send this email. Sending it as it is tells Gemini the draft was good. Your edits, or rejecting it, show Gemini what to change.</p>`; return; }
   if (d.outcome === 'rejected') { box.innerHTML = `${head}<p class="soft" style="margin-top:6px">You rejected this draft${d.reason ? `: ${esc(d.reason)}` : ''}. Gemini will see that next time.</p>`; return; }
-  const change = d.change ? `You changed ${d.change}% of Gemini's draft.` : 'You sent it exactly as Gemini wrote it.';
+  const change = d.change ? `You changed ${d.change}% of the agent's draft.` : 'You sent it exactly as the agent wrote it.';
   if (d.score == null) { box.innerHTML = `${head}<p class="soft small" style="margin-top:6px">${change}</p><p style="margin-top:12px">It has not been scored yet.</p><div class="actions"><button class="secondary" id="rescore">Score this email</button></div>`; return; }
   box.innerHTML = `${head}<p class="total"><b>${d.score}</b><span class="soft">out of 100</span></p><p class="soft small">${change} ${when(d.created_at)}</p>
 <ul class="checks">${d.checks.map(c => `<li><div class="top-line"><span>${esc(c.label)}</span><span>${c.points} / ${c.out_of}</span></div><div class="meter"><i style="width:${100 * c.points / c.out_of}%"></i></div><p class="small soft">${esc(c.reason)}</p></li>`).join('')}</ul>`;

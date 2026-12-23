@@ -2,3 +2,4 @@ requests>=2.32
 beautifulsoup4>=4.12
 PyYAML>=6
 langgraph>=1.0
+anthropic>=2.25.0,<3

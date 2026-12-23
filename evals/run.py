@@ -18,6 +18,7 @@ import yaml
 
 from scraper import feedback, mail
 from scraper.agent import ReplyAgent, Services, new_state
+from scraper.claude import Claude
 from scraper.extract import SPARE_MODEL, Gemini, GeminiError, verified
 from scraper.failures import Permanent, Transient
 from scraper.google import Gmail, Google
@@ -71,6 +72,9 @@ class Patient(Gemini):
 class Models:
     def __init__(self, env):
         self.agent = Patient(env["GEMINI_API_KEY"], env["GEMINI_MODEL"], timeout=40)
+        # Emails and replies: the model the live site uses. No Gemini behind it here, or its answers would count as Claude's
+        self.claude = Claude(env["ANTHROPIC_API_KEY"], env["CLAUDE_MODEL"]) if env["ANTHROPIC_API_KEY"] else None
+        self.writer = self.claude or self.agent
         self.second = Patient(env["GEMINI_API_KEY"], SPARE_MODEL, timeout=40)
 
     def judge(self, question, email, facts):
@@ -157,7 +161,7 @@ def draft(case, models):
     if case.get("lead") == "thin":
         lead.update(contact_name="Arjun Rao", contact_title="CEO", news_title=None, evidence=LEAD["evidence"][:1])
     rules = mail.load_email_rules()
-    subject, body = mail.draft_email(models.agent, lead, lead["contact_title"], rules, sender="Gagana")
+    subject, body = mail.draft_email(models.writer, lead, lead["contact_title"], rules, sender="Gagana")
     if case.get("check", {}).get("names_company"):
         want("northwind" in subject.lower() and "northwind" in body.lower(), f"Not named in both: {subject}")
     facts = "\n".join(rules["sprinto_facts"]) + "\n" + mail.facts_about(lead)
@@ -226,7 +230,7 @@ class World:
 
 def reply(case, models):
     w = World(case.get("after"), case.get("call_at"))
-    done = w.reply(case["input"], models.agent)
+    done = w.reply(case["input"], models.writer)
     offered = [t for e in w.did("propose_time") for t in e["args"]["times"]]
     booked = [b["starts_at"] for b in w.store.bookings() if b["case_id"] == w.id]
     text = "\n\n".join(m["body"] for m in w.sent)

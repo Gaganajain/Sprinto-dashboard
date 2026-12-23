@@ -34,7 +34,7 @@ def load_env(path=ROOT / ".env"):
             value = value.strip().strip("\"'")
             if sep and value and not name.strip().startswith("#"):      # an empty repeat does not erase a filled line
                 found[name.strip()] = value
-    names = ("HUNTER_API_KEY", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_WRITER_MODEL",
+    names = ("HUNTER_API_KEY", "GEMINI_API_KEY", "GEMINI_MODEL", "GEMINI_WRITER_MODEL", "ANTHROPIC_API_KEY", "CLAUDE_MODEL",
              "RESEND_API_KEY", "RESEND_FROM", "SENDER_NAME", "TEST_EMAILS", "REPLY_TO",
              "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REFRESH_TOKEN", "GOOGLE_CALENDAR_ID",
              "ZOHO_CLIENT_ID", "ZOHO_CLIENT_SECRET", "ZOHO_REFRESH_TOKEN", "ZOHO_ACCOUNTS_URL", "ZOHO_API_DOMAIN")

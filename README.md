@@ -147,3 +147,9 @@ email true, do the tools fail safely. Each has an input, an expected behaviour, 
 - `.venv\Scripts\python -m evals.run`: run them all (about 5 minutes on the free Gemini plan). Nothing is sent or booked.
 - `.venv\Scripts\python -m evals.run RPL SAF-01`: run only some.
 - The Evals page (`/evals`) shows the last results. One critical failure means: do not ship.
+
+## Claude
+
+With `ANTHROPIC_API_KEY` set (in `.env`, and in Railway's variables for the live site), Claude writes the emails and handles the
+replies. If it cannot answer, Gemini does. Without the key, Gemini does everything. Gemini always reads the company websites and
+gives the second opinion for the disagreement score. `CLAUDE_MODEL` picks another Claude model.

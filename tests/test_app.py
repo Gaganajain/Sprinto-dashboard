@@ -12,7 +12,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import base64
-from scraper import agent, contacts, extract, feedback, google, mail, qualify, schedule, sources, zoho
+from scraper import agent, claude, contacts, extract, feedback, google, mail, qualify, schedule, sources, zoho
 from scraper.failures import Permanent, Transient
 from scraper.pipeline import Pipeline
 from scraper.rules import clean_domain, load_env, load_rules, set_env_value
@@ -205,6 +205,70 @@ class Evals(unittest.TestCase):
 def extract_yaml(path):
     import yaml
     return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+class ClaudeWrites(unittest.TestCase):
+    """The real Claude library, talking to a pretend Claude server."""
+
+    class Backup:
+        def ask(self, prompt, schema, **options):
+            return {"from": "gemini"}
+
+        def choose(self, prompt, tools, **options):
+            return "finish_turn", {"summary": "gemini"}
+
+        def embed(self, text):
+            return [1.0]
+
+    def claude(self, content=(), stop="end_turn", status=200, backup=True, boom=None):
+        import anthropic
+        import httpx2
+        self.sent, self.logged = [], []
+
+        def answer(request):
+            self.sent.append(json.loads(request.content))
+            if boom:
+                raise httpx2.ConnectTimeout("slow")
+            if status != 200:
+                return httpx2.Response(status, json={"type": "error", "error": {"type": "x", "message": "no"}})
+            return httpx2.Response(200, json={"id": "m", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": list(content),
+                                              "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
+        client = anthropic.Anthropic(api_key="k", max_retries=0, http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(answer)))
+        return claude.Claude("k", backup=self.Backup() if backup else None, log=self.logged.append, client=client)
+
+    def test_an_answer_and_a_tool_choice(self):
+        thinking = {"type": "thinking", "thinking": "", "signature": "s"}
+        ai = self.claude([thinking, {"type": "text", "text": '{"subject": "Hi"}'}])
+        self.assertEqual(ai.ask("p", mail.DRAFT_SCHEMA, temperature=0.1), {"subject": "Hi"})
+        body = self.sent[0]
+        self.assertEqual((body["model"], body["output_config"]["format"]["schema"]["type"]), ("claude-opus-5-6", "object"))
+        self.assertFalse({"temperature", "thinking"} & set(body))
+        ai = self.claude([thinking, {"type": "tool_use", "id": "t", "name": "check_calendar", "input": {"date": "x"}}], "tool_use")
+        rules = agent.load_agent_rules()
+        tools = [{"name": n, "description": t["description"], "parameters": {"type": "OBJECT", "properties": agent.PARAMS[n],
+                  "required": list(agent.PARAMS[n])}} for n, t in rules["tools"].items()]
+        self.assertEqual(ai.choose("p", tools), ("check_calendar", {"date": "x"}))
+        self.assertEqual(self.sent[0]["tool_choice"]["type"], "auto")
+        self.assertTrue(all(t["strict"] and t["input_schema"]["additionalProperties"] is False for t in self.sent[0]["tools"]))
+        self.assertNotRegex(json.dumps(self.sent), '"(OBJECT|STRING|ARRAY|BOOLEAN|INTEGER)"')
+        self.assertEqual(self.logged, [])
+
+    def test_gemini_answers_whenever_claude_cannot(self):
+        text = [{"type": "text", "text": "I would rather chat"}]
+        for case in ({"status": 401}, {"status": 400}, {"status": 429}, {"status": 529}, {"boom": True}, {"content": text},
+                     {"content": [], "stop": "refusal"}, {"content": text, "stop": "schema_enforcement_failed"}, {"content": text, "stop": "max_tokens"}):
+            ai = self.claude(**case)
+            self.assertEqual(ai.ask("p", mail.DRAFT_SCHEMA), {"from": "gemini"}, case)
+            self.assertEqual(ai.choose("p", [])[0], "finish_turn", case)
+            self.assertEqual(len(self.logged), 2, case)
+        with self.assertRaises(extract.GeminiError):
+            self.claude(status=529, backup=False).ask("p", mail.DRAFT_SCHEMA)
+
+    def test_claude_is_used_only_when_its_key_is_set(self):
+        self.assertIsNone(claude.writer({}))
+        self.assertIsInstance(claude.writer({"GEMINI_API_KEY": "g"}), extract.Gemini)
+        ai = claude.writer({"GEMINI_API_KEY": "g", "ANTHROPIC_API_KEY": "a"})
+        self.assertIsInstance(ai.backup, extract.Gemini)
 
 
 class RightCompany(unittest.TestCase):

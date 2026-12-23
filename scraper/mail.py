@@ -14,9 +14,9 @@ from .google import Gmail, Google
 from .rules import ROOT, is_under
 
 # With RECIPIENT set, every email and invite goes there and nowhere else. No setting and no button can change it.
-# TESTING: empty, so emails go to your own TEST_EMAILS. For Demo Day, write: RECIPIENT = DEMO_INBOX
+# To test with your own TEST_EMAILS instead, write: RECIPIENT = ""
 DEMO_INBOX = "info@dayoneconsulting.in"
-RECIPIENT = ""
+RECIPIENT = DEMO_INBOX
 
 ADDRESS = re.compile(r"[^@\s,;<>\"]+@(?:[a-z0-9-]+\.)+[a-z]{2,24}", re.I)
 BLANK = re.compile(r"\[[^\]\n]{2,40}\]|\{\{?[^}\n]{2,40}\}")
@@ -61,13 +61,13 @@ def clean_email(subject, body):
 
 def ask_gemini(ai, prompt, schema, **options):
     if not ai:
-        raise MailError("Add GEMINI_API_KEY to the .env file first.")
+        raise MailError("Add ANTHROPIC_API_KEY or GEMINI_API_KEY to the .env file first.")
     try:
         answer = ai.ask(prompt, schema, **options)
     except GeminiError as e:
         busy = str(e).startswith(("HTTP 429", "HTTP 5"))
-        raise MailError("Gemini is busy right now. Wait a minute and try again." if busy
-                        else f"Gemini could not do this ({e}).") from None
+        raise MailError("The AI model is busy right now. Wait a minute and try again." if busy
+                        else f"The AI model could not do this ({e}).") from None
     return answer if isinstance(answer, dict) else {}
 
 

@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import mail as mail_module
 from .agent import ReplyAgent, Services, describe_tools, load_agent_rules, new_state
 from .contacts import Hunter
+from .claude import writer
 from .extract import SPARE_MODEL, WRITER_MODEL, Gemini, GeminiError
 from .failures import Permanent, Transient
 from .feedback import change_share, most_similar, role_of, weekly
@@ -117,8 +118,7 @@ class Mail:
 
     def __init__(self, store, env=load_env, ai=None, send=send_email):
         self.store, self.env, self.send_mail, self.busy = store, env, send, threading.Lock()
-        self.ai = ai or (lambda env: Gemini(env["GEMINI_API_KEY"], env.get("GEMINI_WRITER_MODEL") or WRITER_MODEL)
-                         if env["GEMINI_API_KEY"] else None)
+        self.ai = ai or (lambda env: writer(env, env.get("GEMINI_WRITER_MODEL") or WRITER_MODEL, log))
         self.on_sent = lambda draft_id, to: None
 
     def past(self, but=None):
@@ -135,7 +135,7 @@ class Mail:
                     made = self.draft(lead, {})
                 d = next(x for x in self.store.drafts() if x["id"] == made["id"])
                 progress(event={"company": lead["name"], "domain": lead["domain"], "step": "draft",
-                                "text": f"Gemini wrote the email: \"{d['subject']}\". It waits in step 2 for you to read and send."})
+                                "text": f"The agent wrote the email: \"{d['subject']}\". It waits in step 2 for you to read and send."})
             except MailError as e:
                 log(f"No draft for {lead['name']} yet: {e}")
                 failed += 1
@@ -249,7 +249,7 @@ class Cases:
         self.store, self.env, self.send_mail, self.options, self.busy = store, env, send, options, threading.Lock()
         self.services, self.gmail = services, gmail
         self.watching = {"on": False, "at": None, "error": ""}
-        self.ai = ai or (lambda env: Gemini(env["GEMINI_API_KEY"], env["GEMINI_MODEL"]) if env["GEMINI_API_KEY"] else None)
+        self.ai = ai or (lambda env: writer(env, env["GEMINI_MODEL"], log))
         self.rules = load_agent_rules()
 
     def calendar_info(self):
@@ -571,6 +571,7 @@ def main():
         sys.exit(f"The dashboard is already running: http://localhost:{PORT}. To restart it, press Ctrl+C in its window first.")
     env = load_env()
     log(f"Hunter key: {'set' if env['HUNTER_API_KEY'] else 'not set'}. "
+        f"Claude key: {'set' if env['ANTHROPIC_API_KEY'] else 'not set'}. "
         f"Gemini key: {'set' if env['GEMINI_API_KEY'] else 'not set'}. "
         f"Resend key: {'set' if env['RESEND_API_KEY'] else 'not set'}.")
     threading.Thread(target=cases.watch, daemon=True).start()
