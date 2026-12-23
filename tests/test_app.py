@@ -469,7 +469,7 @@ class Api(Base):
                 return e.code, e.read()
 
     def test_run_state_and_leads(self):
-        self.assertIn(b"Sprinto outreach agent", self.call("/")[1])
+        self.assertIn(b"Sprinto Sales Agent", self.call("/")[1])
         self.assertIn(b"Lead Dashboard", self.call("/details")[1])
         self.assertEqual(json.loads(self.call("/api/costs")[1])["total"]["calls"], 0)
         self.assertEqual(self.call("/api/run", {"sites": [], "news": False})[0], 400)

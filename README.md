@@ -32,7 +32,7 @@ For Demo Day, every email and calendar invite goes to `info@dayoneconsulting.in`
 
 ## The dashboard
 
-One page, updated live: 1 ICP-fit companies (and **Find companies**), 2 review and send, 3 counters, 4 conversations with the full email chain, 5 the agent's reading of the last reply with the exact words that decided it, 6 an action log, 7 meetings, 8 the disagreement score (two independent models each rate how interested the reply sounds, 0 to 100; the score is the gap: 0 = same, 1 = opposite, review line 0.5). **More details** opens `/details`: every company checked, email scores, and the agent's tools and retry table.
+Updated live, one page per job. See "Pages and the human in the loop" below. **All details** opens the longer view.
 
 ## Emails and the feedback loop
 
@@ -156,7 +156,7 @@ gives the second opinion for the disagreement score. `CLAUDE_MODEL` picks anothe
 
 ## Pages and the human in the loop
 
-The left menu has Find companies, Review and send, Conversations, AI cost and Dashboard (everything on one page).
+The left menu has Overview, Find companies, Review and send, Conversations, Meetings, Analytics, AI costs and Evaluations.
 When a reply asks something that is not in `sprinto_facts` (`config/email_rules.yaml`), such as a price, or cannot be understood, the
 agent sends nothing. The conversation shows "Needs you" with the reason, and you type the answer there. It goes out in the same email
 thread, and the agent carries on with the next reply. It also hands over when the customer is angry, makes a legal demand, asks for a

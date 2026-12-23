@@ -38,7 +38,7 @@ PORT = int(os.environ.get("PORT") or 8765)
 DB = Path(os.environ.get("DATA_DIR") or ROOT / "data") / "leads.db"
 PAGE = ROOT / "web" / "index.html"
 EVALS = ROOT / "evals" / "results.json"     # written by: python -m evals.run
-HOME = ROOT / "web" / "home.html"          # the one-page dashboard; PAGE is the detailed view behind "More details"
+HOME = ROOT / "web" / "home.html"          # the main dashboard; PAGE is the detailed view behind "All details"
 
 
 def log(message):
@@ -518,12 +518,10 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
             path = self.path.split("?")[0]
             if not self.is_local():
                 self.reply(403, {"error": "Open this page at localhost."})
-            elif path in ("/", "/results"):
+            elif path in ("/", "/results", "/next"):
                 self.reply(200, HOME.read_bytes(), "text/html")
             elif path == "/details":
                 self.reply(200, PAGE.read_bytes(), "text/html")
-            elif path == "/next":                   # the redesign, next to the page in use
-                self.reply(200, (ROOT / "web" / "next.html").read_bytes(), "text/html")
             elif path == "/evals":
                 self.reply(200, (ROOT / "web" / "evals.html").read_bytes(), "text/html")
             elif path == "/api/evals" and EVALS.exists():
