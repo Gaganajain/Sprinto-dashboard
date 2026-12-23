@@ -156,7 +156,7 @@ gives the second opinion for the disagreement score. `CLAUDE_MODEL` picks anothe
 
 ## Pages and the human in the loop
 
-The left menu has Overview, Find companies, Review and send, Conversations, Meetings, Analytics, AI costs and Evaluations.
+The left menu has Overview, Dashboard (everything on one page), Find companies, Review and send, Conversations, Meetings, Analytics and AI costs. Test results stay at `/evals`.
 When a reply asks something that is not in `sprinto_facts` (`config/email_rules.yaml`), such as a price, or cannot be understood, the
 agent sends nothing. The conversation shows "Needs you" with the reason, and you type the answer there. It goes out in the same email
 thread, and the agent carries on with the next reply. It also hands over when the customer is angry, makes a legal demand, asks for a
