@@ -158,6 +158,13 @@ class Store:
             db.execute("UPDATE drafts SET outcome = ?, change = ?, subject = ?, body = ?, reason = ?, decided_at = ? "
                        "WHERE id = ? AND outcome = 'open'", (outcome, change, subject, body, reason, now(), draft_id))
 
+    def update_sign_off(self, old, new):
+        """Emails still waiting for you get the current sign-off. Sent and rejected ones stay as they were."""
+        with self._open() as db:
+            for d in db.execute("SELECT id, body, ai_body FROM drafts WHERE outcome = 'open'").fetchall():
+                body, ai_body = [t[:-len(old)] + new if t and t.endswith("\n\n" + old) else t for t in (d["body"], d["ai_body"])]
+                db.execute("UPDATE drafts SET body = ?, ai_body = ? WHERE id = ?", (body, ai_body, d["id"]))
+
     def set_score(self, draft_id, score, checks):
         with self._open() as db:
             db.execute("UPDATE drafts SET score = ?, checks = ? WHERE id = ?", (score, json.dumps(checks), draft_id))

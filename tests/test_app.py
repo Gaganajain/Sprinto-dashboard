@@ -678,11 +678,26 @@ class Emails(Base):
         self.assertEqual(mail.tidy_check("Hello", body.replace("\n\n", " "), rules)["points"], 10)     # one block of text
         self.assertEqual(mail.tidy_check("Hello", body.replace("word word", "a seamless word", 1), rules)["points"], 10)
 
+    def test_only_waiting_emails_get_the_new_sign_off(self):
+        lead, old, new = {"domain": "a.com", "name": "A"}, "Best regards,\nG", mail.sign_off("G")
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            store = Store(Path(folder) / "t.db")
+            ids = [store.save_draft(lead, "r", "s", f"Hi,\n\nx\n\n{old}", "", [], []) for _ in range(2)]
+            store.decide(ids[0], "rejected", 100, "s", f"Hi,\n\nx\n\n{old}")
+            for _ in range(2):                                      # a second start changes nothing more
+                store.update_sign_off(old, new)
+            done, waiting = store.drafts()
+        self.assertTrue(done["body"].endswith(old))
+        self.assertEqual((waiting["body"], waiting["ai_body"]), (f"Hi,\n\nx\n\n{new}",) * 2)
+
     def test_the_layout_is_fixed_and_copying_is_caught(self):
         rules = mail.load_email_rules()
         subject, body = mail.assemble({"name": "Fitco", "contact_name": "Ann Lee"}, {"subject": "SOC 2 at Fitco",
                                       "opening": "Fitco  ships fast.", "value": "Audits take time.", "ask": "Busy this year?"}, "Gagana")
-        self.assertEqual(body, "Hi Ann,\n\nFitco ships fast.\n\nAudits take time.\n\nBusy this year?\n\nBest regards,\nGagana")
+        self.assertEqual(body, "Hi Ann,\n\nFitco ships fast.\n\nAudits take time.\n\nBusy this year?\n\n"
+                               "Best regards,\nGagana\nGrowth Lead\nSprinto")
+        self.assertEqual(mail.sign_off(""), "Best regards,\nThe Sprinto team")
+        self.assertEqual(mail.middle(body).split(), "Fitco ships fast. Audits take time. Busy this year?".split())
         self.assertEqual(mail.greeting({"name": "Fitco", "contact_name": None}), "Hi Fitco team,")
         old = "Hi Bo,\n\nSince Acme handles patient scheduling, keeping those frameworks updated is vital for your customers.\n\nx\n\nBest regards,\nG"
         new = old.replace("Acme", "Fitco").replace("Hi Bo", "Hi Ann")

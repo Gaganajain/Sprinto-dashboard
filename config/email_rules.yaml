@@ -1,5 +1,12 @@
 # How emails are written, learned from, and scored.
 
+# The end of every email: the first one and the agent's replies. {name} is SENDER_NAME.
+sign_off: |
+  Best regards,
+  {name}
+  Growth Lead
+  Sprinto
+
 # The only things an email may say about Sprinto. Taken from sprinto.com.
 sprinto_facts:
   - Sprinto is compliance automation software for SaaS companies.
@@ -8,7 +15,7 @@ sprinto_facts:
   - More than 4,000 customers use it.
 
 # Fixed rules. Gemini gets these every time, and past decisions can never change them.
-# The code puts the email together: "Hi <first name>," then the three parts, then "Best regards," and your name.
+# The code puts the email together: "Hi <first name>," then the three parts, then the sign-off above.
 writing_rules:
   - Write like a thoughtful account executive writing to one person. Warm, clear and professional. Short sentences, active voice, correct grammar.
   - "opening: one or two sentences about something specific and true about this company, said the way a person would say it. Do not list their facts, and do not start with: Since, I saw, I noticed, I came across, I hope."

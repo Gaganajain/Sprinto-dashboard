@@ -18,7 +18,7 @@ from langgraph.graph import END, START, StateGraph
 
 from .extract import GeminiError, normalise
 from .failures import Permanent, Refused, Transient
-from .mail import MailError, ask_gemini, load_email_rules
+from .mail import MailError, ask_gemini, load_email_rules, sign_off
 from .rules import ROOT
 from .schedule import FORMAT, Calendar, CalendarError, load_calendar, local_now, next_days, parse_time
 
@@ -407,7 +407,7 @@ class ReplyAgent:
     def run(self, case, lead, reply):
         """Handle one reply. Returns {state, status, reason, events}. Nothing is saved here."""
         desk = Desk(self.store, self.send, lead, case, self.rules, self.calendar_path, self.now,
-                    self.env["SENDER_NAME"] or "The Sprinto team", self.services)
+                    sign_off(self.env["SENDER_NAME"]), self.services)
         state = {**case["state"]}
         if case["status"] in ("needs_you", "stopped"):
             state["crm_logged"] = False                     # a person has dealt with it; the new reply starts again

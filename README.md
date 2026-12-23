@@ -43,7 +43,7 @@ Click **Draft an email** beside a good fit. Gemini writes it, you read and edit 
 | `GEMINI_API_KEY` | Drafts the email, scores it, and finds similar past emails by meaning |
 | `RESEND_API_KEY` | Your key from resend.com |
 | `RESEND_FROM` | Leave empty to send from `onboarding@resend.dev`. Resend then only delivers to the address you signed up with. Verify your own domain at resend.com/domains, then put an address on it here |
-| `SENDER_NAME` | Your name, shown as the sender and used in the sign-off |
+| `SENDER_NAME` | Your name, shown as the sender and used in the sign-off (the role under it is `sign_off` in `config/email_rules.yaml`) |
 | `TEST_EMAILS` | Your own addresses, separated by commas |
 
 How each box of the feedback loop works:

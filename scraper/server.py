@@ -589,13 +589,15 @@ def main():
     if seed and not has_companies(DB):                          # a new server starts with the companies already checked
         shutil.copy(seed, DB)
     store = Store(DB)
+    env = load_env()
+    if env["SENDER_NAME"]:
+        store.update_sign_off(f"Best regards,\n{env['SENDER_NAME']}", mail_module.sign_off(env["SENDER_NAME"]))
     mail, cases = Mail(store), Cases(store)
     try:
         server = Server(("0.0.0.0" if PUBLIC_HOST or os.environ.get("PORT") else "127.0.0.1", PORT),     # a host gives PORT
                         make_handler(store, Runner(store, after=mail.draft_for_fits), mail, cases))
     except OSError:
         sys.exit(f"The dashboard is already running: http://localhost:{PORT}. To restart it, press Ctrl+C in its window first.")
-    env = load_env()
     log(f"Hunter key: {'set' if env['HUNTER_API_KEY'] else 'not set'}. "
         f"Claude key: {'set' if env['ANTHROPIC_API_KEY'] else 'not set'}. "
         f"Gemini key: {'set' if env['GEMINI_API_KEY'] else 'not set'}. "

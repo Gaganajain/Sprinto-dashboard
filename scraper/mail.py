@@ -83,10 +83,24 @@ def greeting(lead):
     return f"Hi {person[0]}," if person else f"Hi {lead['name']} team,"
 
 
+def sign_off(name, rules=None):
+    """The last lines of every email. With no name set, there is no one to give the role to."""
+    return (rules or load_email_rules())["sign_off"].strip().replace("{name}", name) if name else "Best regards,\nThe Sprinto team"
+
+
+def middle(body):
+    """The message without its greeting line and its sign-off."""
+    lines = body.strip().split("\n")
+    if len(lines) <= 3:
+        return body
+    ends = [i for i, x in enumerate(lines) if x.strip().lower().startswith("best regards")]
+    return "\n".join(lines[1:ends[-1] if ends else -2])
+
+
 def assemble(lead, answer, sender):
     """The layout is code, not AI: it is the same every time and can never collapse into one block."""
     parts = [" ".join(str(answer.get(k) or "").split()) for k in ("opening", "value", "ask")]
-    body = "\n\n".join([greeting(lead), *filter(None, parts), f"Best regards,\n{sender or 'The Sprinto team'}"])
+    body = "\n\n".join([greeting(lead), *filter(None, parts), sign_off(sender)])
     return clean_email(answer.get("subject"), body)
 
 
@@ -132,7 +146,7 @@ def copied(body, past, rules, facts=""):
     """A run of words this email shares with an earlier one, not counting the Sprinto facts everyone may repeat."""
     size = rules["tidy"]["copy_words"]
     common = set(re.findall(r"[a-z0-9']+", " ".join([*rules["sprinto_facts"], facts]).lower()))
-    mine = _runs("\n".join(body.split("\n")[1:-2]), size)               # leave out the greeting and the sign-off
+    mine = _runs(middle(body), size)
     # Saying what Sprinto does, or what the company does, in similar words is fine; a sentence of your own is not
     own = {run for run in mine if sum(w not in common for w in run.split()) >= 3}
     return next((run for text in past for run in sorted(own & _runs(text, size))), "")
@@ -142,8 +156,7 @@ def tidy_check(subject, body, rules, past=(), facts="", company=""):
     """The part of the score that plain code can judge: length, layout, stock phrases, and copying."""
     t, problems, lost = rules["tidy"], [], 0
     lines = [x.strip() for x in body.strip().split("\n")]
-    inner = " ".join(lines[1:-2]) if len(lines) > 3 else body
-    words = len(inner.split()) + 4                  # greeting and sign-off count as four words
+    words = len(middle(body).split()) + 4                  # greeting and sign-off count as four words
     if not t["min_words"] <= words <= t["max_words"]:
         problems.append(f"it is {words} words; aim for {t['min_words']} to {t['max_words']}")
         lost += 5
