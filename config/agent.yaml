@@ -43,8 +43,8 @@ tools:
     returns: "Returns: logged, or refused (with the reason)."
   escalate_to_human:
     does: Stops the agent and hands this conversation to the person who sent the email.
-    use_when: Use when the reply is angry, makes a legal demand, or asks for a real person.
-    dont_use: Do not use for a prospect who is not interested, a busy time, or an ordinary question about price or product. You can handle all of these.
+    use_when: Use when the reply asks something the given facts do not answer, such as a price, is angry, makes a legal demand, or asks for a real person.
+    dont_use: Do not use for a prospect who is not interested, a busy time, or a question the given facts answer. You can handle all of these.
     returns: "Returns: nothing. The agent stops."
   finish_turn:
     does: Ends your work on this reply.

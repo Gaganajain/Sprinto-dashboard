@@ -154,12 +154,13 @@ With `ANTHROPIC_API_KEY` set (in `.env`, and in Railway's variables for the live
 replies. If it cannot answer, Gemini does. Without the key, Gemini does everything. Gemini always reads the company websites and
 gives the second opinion for the disagreement score. `CLAUDE_MODEL` picks another Claude model.
 
-## Pages and the Test bot
+## Pages and the human in the loop
 
-The left menu has Find companies, Review and send, Conversations, Test bot, AI cost and Dashboard (everything on one page).
-On the Test bot page you play the customer: the real agent answers, and a second model scores how convincing the answer is
-(answers what they said, good reason, no pressure, easy next step). Each test chat has its own throwaway database, with no Gmail,
-calendar or CRM connected, so nothing is sent or booked (`scraper/testbot.py`).
+The left menu has Find companies, Review and send, Conversations, AI cost and Dashboard (everything on one page).
+When a reply asks something that is not in `sprinto_facts` (`config/email_rules.yaml`), such as a price, or cannot be understood, the
+agent sends nothing. The conversation shows "Needs you" with the reason, and you type the answer there. It goes out in the same email
+thread, and the agent carries on with the next reply. It also hands over when the customer is angry, makes a legal demand, asks for a
+person, turns down our times too often, stays silent for 48 hours, or a tool keeps failing.
 
 ## AI cost
 

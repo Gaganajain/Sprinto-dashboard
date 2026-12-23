@@ -12,7 +12,7 @@ JOBS = {"find": ("Find and check a company", "Reads the news, then the company's
         "draft": ("Write an email", "Writes the first email and compares it with past ones", "email written"),
         "score": ("Score a sent email", "Marks the email out of 100", "email scored"),
         "reply": ("Answer a customer's reply", "Reads it, decides, writes back; a second model reads it too", "reply handled"),
-        "test": ("Test bot answer", "The same agent, plus the convincing score", "practice reply")}
+        "test": ("Earlier practice replies", "Made while testing the agent", "practice reply")}
 
 
 def track(ai, store, job, company="", op=None):

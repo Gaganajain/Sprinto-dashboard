@@ -383,7 +383,8 @@ LABEL_RULES = ("label: interested = clearly wants to talk or move forward. needs
 LABEL_SCHEMA = {"type": "STRING", "enum": list(LABELS)}
 
 READ_SCHEMA = {"type": "OBJECT", "required": ["reply_status", "label", "interest", "label_reason", "deciding_words", "opt_out",
-                                              "agrees_to_call", "turns_times_down", "named_time", "summary"], "properties": {
+                                              "agrees_to_call", "turns_times_down", "named_time", "summary", "cannot_answer"], "properties": {
+    "cannot_answer": {"type": "STRING"},
     "label": LABEL_SCHEMA, "interest": {"type": "INTEGER"}, "label_reason": {"type": "STRING"}, "deciding_words": {"type": "STRING"},
     "turns_times_down": {"type": "BOOLEAN"},
     "agrees_to_call": {"type": "BOOLEAN"}, "opt_out": {"type": "BOOLEAN"},
@@ -480,6 +481,14 @@ class ReplyAgent:
                 "the first time in it. Leave it empty if they name no specific time, name several, or "
                 "turn our times down without giving another.\n"
                 "summary: one plain sentence on what the reply says.\n"
+                "cannot_answer: we know only these facts about Sprinto:\n"
+                + "\n".join(f"- {f}" for f in load_email_rules()["sprinto_facts"]) + "\n"
+                "If the reply asks for, or depends on, anything these facts do not cover, write what it is in a few words: a price, "
+                "discount, contract, promise, named customer, document, feature, integration, timeline, or anything else we would "
+                "have to look up or decide. Also fill it in when a person wrote something you cannot make sense of or that "
+                "is not about our offer. Leave it empty when the facts are enough for a short honest answer (including 'tell me more' or how "
+                "it differs from doing it by hand), when it is only about whether or when to talk, when they simply decline or put "
+                "it off, and for automatic replies.\n"
                 + LABEL_RULES +
                 "label_reason: one plain sentence on why that label.\n"
                 "deciding_words: the few words in the reply that decided the label, copied exactly.\n\n"
@@ -510,6 +519,16 @@ class ReplyAgent:
                     "summary": summary, "wants_call": change["wants_call"], "opt_out": change["opt_out"],
                     "label": label, "label_reason": str(answer.get("label_reason") or "")[:300], "words": words[:200],
                     "interest": interest_of(answer), "received": self.received or now_iso(), "at": now_iso()}]
+            # What the agent does not know, or cannot make sense of, goes to a person. Code decides this, and nothing is sent
+            unknown = " ".join(str(answer.get("cannot_answer") or "").split()).strip(" .")[:200]
+            if unknown.lower() in ("none", "empty", "n/a", "nothing"):
+                unknown = ""
+            handover = "" if change["opt_out"] or label == "auto_reply" else \
+                f"The agent does not have the answer to this: {unknown}." if unknown else \
+                "The agent could not tell what this reply is asking for." if status == "no_reply" else ""
+            if handover:
+                log[0]["handover"] = handover
+                return {**change, "log": log, "stop": "escalated", "reason": handover}
             if status == "no_reply":
                 return {**change, "log": log, "stop": "done", "reason": "Nothing in this reply needs an action."}
             if rounds > limits["counter_offers"]:
@@ -665,8 +684,7 @@ class ReplyAgent:
             "kindly and give one thing Sprinto does that could matter to them.\n"
             "- Interested, but they have not agreed to a call: reply_and_ask. It answers them and asks if they are free to talk.\n"
             "- They ask something after we offered times, without choosing one: reply_and_ask. It answers and asks about the times.\n"
-            "- A question the facts cannot answer, like the price: do not guess. Say in the answer that it depends on their setup and "
-            "that we will go through it on the call. Then go on as usual.\n"
+            "- A question the facts cannot answer, like the price: escalate_to_human. Never guess, and never put it off to the call.\n"
             "- They accepted a time we already offered: check_calendar it again, then book_meeting.\n"
             "- They named a new time: check_calendar it. If free, propose_time with just that time, so they can confirm it. If busy, check two or three other working-hours "
             "times near it, then propose_time with the free ones.\n"
@@ -676,4 +694,5 @@ class ReplyAgent:
             "- Never check the same time twice. When the prospect has named no time and you have two or three free times, "
             "call propose_time with them right away. Do not keep checking more.\n"
             "- Once propose_time has sent the times, you are done: the agent then waits for their next reply.\n"
-            "- Hand over with escalate_to_human only if they are angry, make a legal demand, or ask for a real person.")
+            "- Hand over with escalate_to_human if they are angry, make a legal demand, ask for a real person, or "
+            "ask something the facts cannot answer.")

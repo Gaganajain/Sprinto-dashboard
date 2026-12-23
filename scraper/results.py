@@ -85,7 +85,7 @@ def results(store, sender, recipients):
                                   "agent_interest": reply.get("interest"), "second_interest": reply.get("second_interest")})
             emails = [e for e in events if e.get("email")]
             for e in emails:
-                chain.append({"who": "agent", "at": e["at"], "subject": e["email"]["subject"], "body": e["email"]["body"]})
+                chain.append({"who": "you" if e["kind"] == "human" else "agent", "at": e["at"], "subject": e["email"]["subject"], "body": e["email"]["body"]})
             if reply and emails:
                 gap = seconds(reply.get("received"), emails[0]["at"])
                 if gap is not None and gap >= 0:
@@ -97,7 +97,11 @@ def results(store, sender, recipients):
                     log.append({"at": e.get("at"), "text": DOING[e["tool"]].format(
                         c=case["company"], n=f"{len(times)} time{'s' if len(times) != 1 else ''}", o=str(a.get("outcome", "")).replace("_", " "),
                         r=a.get("reason", ""))})
-            if reply and not emails:
+            if any(e["kind"] == "human" for e in events):
+                log.append({"at": events[0]["at"], "text": f"You answered {case['company']}, and the agent took over again"})
+            if reply and reply.get("handover"):
+                log.append({"at": reply.get("at"), "bold": True, "text": f"Handed {case['company']} to you. {reply['handover']}"})
+            elif reply and not emails:
                 why = ("they asked to stop" if reply.get("opt_out") else "a clear no, after one follow-up"
                        if reply.get("reply_status") == "not_interested" else "an automatic reply"
                        if reply.get("reply_status") == "no_reply" else "nothing needed an answer")
@@ -108,13 +112,14 @@ def results(store, sender, recipients):
                              "reason": last.get("label_reason") or last.get("summary", ""), "words": last.get("words", "")})
         conversations.append({"id": case["id"], "company": case["company"], "contact": lead.get("contact_name") or "",
                               "emails": len(chain), "status": case["status"], "chain": chain,
+                              "needs_you": case["reason"] or "The agent stopped here." if case["status"] in ("needs_you", "stopped") else "",
                               "label": LABEL_NAMES[label_of(last)] if last else "Waiting for a reply",
                               "key": label_of(last) if last else "waiting"})
 
     meetings = [{"company": by_domain.get(b["domain"], {}).get("name", b["domain"]), "at": b["starts_at"],
                  "invite": "Sent" if b.get("event_id") or b.get("attendee") else "Not sent"} for b in bookings]
     replies = sum(1 for c in cases for e in c["events"] if e["kind"] == "reply")
-    agent_emails = sum(1 for c in cases for e in c["events"] if e.get("email"))
+    agent_emails = sum(1 for c in cases for e in c["events"] if e.get("email") and e["kind"] != "human")
     order = {id(x): i for i, x in enumerate(log)}            # same second: what happened later shows first
     log = sorted((x for x in log if x.get("at")), key=lambda x: (x["at"], order[id(x)]), reverse=True)
     interested = sum(1 for c in cases if any(label_of(e) in ("interested", "needs_more_info")

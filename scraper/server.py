@@ -1,6 +1,7 @@
 """The dashboard's web server: python -m scraper.server, then open http://localhost:8765"""
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import shutil
@@ -30,7 +31,6 @@ from .rules import ROOT, load_env, load_rules
 from .schedule import DAYS, Calendar, CalendarError, load_calendar
 from .sources import clean_list
 from .store import Store
-from .testbot import TestBot
 from .web import Web
 from .zoho import Zoho
 
@@ -327,6 +327,38 @@ class Cases:
             raise MailError("That reply is too long.")
         return self._run(case, text.strip())
 
+    def answer(self, body):
+        """The human in the loop: your own words go out in the same conversation, and then the agent carries on."""
+        case, text = self._case(body), body.get("text")
+        if case["status"] not in ("needs_you", "stopped"):
+            raise MailError("This conversation is not waiting for you.")
+        if not isinstance(text, str) or not text.strip():
+            raise MailError("Write your answer first.")
+        if len(text) > 4000:
+            raise MailError("That answer is too long.")
+        env, lead = self.env(), next(iter(self.store.leads({case["domain"]})), None)
+        if not lead:
+            raise MailError("That company is no longer on your list.")
+        first = (lead.get("contact_name") or "there").split()[0]
+        subject, mail = f"Re: {case['subject']}", f"Hi {first},\n\n{text.strip()}\n\n{mail_module.sign_off(env['SENDER_NAME'])}"
+        self._sender(case, env, [x["domain"] for x in self.store.leads()])(case["sent_to"], subject, mail)
+        state = {**case["state"], "crm_logged": False}
+        if state["meeting_status"] == "unscheduled" and re.search(r"\b(call|talk|meet|chat)\b[^.!?]*\?", text, re.I):
+            state["meeting_status"] = "asked_for_call"      # so a plain "yes" to your question is understood
+        self.store.save_turn(case["id"], state, "waiting", "You answered. Waiting for their reply.",
+                             [{"kind": "human", "email": {"subject": subject, "body": mail}}])
+        return {"id": case["id"], "status": "waiting"}
+
+    def _sender(self, case, env, domains):
+        """Sends inside this conversation's own email thread."""
+        def send(to, subject, mail):
+            now = self._case({"case_id": case["id"]})
+            thread = {"thread": {"id": now["thread"], "last": now["last"]}} if now["thread"] else {}
+            made = self.send_mail(env, to, subject, mail, domains, **thread)
+            if made:
+                self.store.follow(case["id"], made)
+        return send
+
     def _run(self, case, text, received=None):
         if case["status"] in ("booked", "closed"):
             raise MailError("This case is finished.")
@@ -335,13 +367,7 @@ class Cases:
         if not lead:
             raise MailError("That company is no longer on your list.")
         domains = [x["domain"] for x in self.store.leads()]
-
-        def send(to, subject, mail):
-            now = self._case({"case_id": case["id"]})
-            thread = {"thread": {"id": now["thread"], "last": now["last"]}} if now["thread"] else {}
-            made = self.send_mail(env, to, subject, mail, domains, **thread)
-            if made:
-                self.store.follow(case["id"], made)
+        send = self._sender(case, env, domains)
         op = uuid.uuid4().hex                           # both models work on the same reply, so they are counted together
         count = lambda ai: track(ai, self.store, "reply", lead["name"], op)
         agent = ReplyAgent(self.store, count(self.ai(env)), send, env, self.rules, services=self.services(env, domains),
@@ -426,8 +452,7 @@ class Cases:
 
 PUBLIC_HOST = (os.environ.get("RAILWAY_PUBLIC_DOMAIN") or os.environ.get("PUBLIC_HOST") or "").lower()
 # On a public link anyone can press the buttons, so each kind of work has an hourly limit
-HOURLY = {"/api/run": 6, "/api/draft": 30, "/api/send": 20, "/api/score": 30, "/api/reply": 0, "/api/inbox": 60,
-          "/api/test/start": 120, "/api/test/say": 80}
+HOURLY = {"/api/run": 6, "/api/draft": 30, "/api/send": 20, "/api/score": 30, "/api/reply": 0, "/api/inbox": 60, "/api/answer": 20}
 
 
 class Limits:
@@ -459,12 +484,9 @@ def for_public(value):
     return ADDRESS.sub(lambda m: hide(m[0]), value) if isinstance(value, str) else value
 
 
-def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limits=None, bot=None):
+def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limits=None):
     mail = mail or Mail(store)
     cases = cases or Cases(store)
-    # The answer is judged by a different model from the one that wrote it, so it does not mark its own work
-    bot = bot or TestBot(store, cases.env, cases.ai, lambda env: Gemini(env["GEMINI_API_KEY"], SPARE_MODEL, timeout=20, tries=2)
-                         if env.get("GEMINI_API_KEY") else cases.ai(env))
     limits = limits or Limits(HOURLY)
     credits = costs.HunterCredits()
     icp = load_rules()
@@ -514,8 +536,6 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
                 self.reply(200, cases.info())
             elif path == "/api/costs":
                 self.reply(200, {**costs.summary(store), "hunter": credits.left(cases.env().get("HUNTER_API_KEY"))})
-            elif path == "/api/test":
-                self.reply(200, {"companies": bot.companies()})
             elif path == "/api/results":
                 self.reply(200, {**cases.results(), "public": bool(public)})
             else:
@@ -534,8 +554,7 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
                                         if HOURLY[self.path] else "Replies are read from Gmail here, not pasted."})
             apps = {"/api/draft": (mail, "draft"), "/api/reject": (mail, "reject"), "/api/send": (mail, "send"),
                     "/api/score": (mail, "score"), "/api/case": (cases, "start"), "/api/reply": (cases, "reply"),
-                    "/api/close": (cases, "close"), "/api/inbox": (cases, "inbox"),
-                    "/api/test/start": (bot, "start"), "/api/test/say": (bot, "say")}
+                    "/api/close": (cases, "close"), "/api/inbox": (cases, "inbox"), "/api/answer": (cases, "answer")}
             if self.path in apps:
                 app, action = apps[self.path]
                 try:
