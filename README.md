@@ -146,6 +146,7 @@ email true, do the tools fail safely. Each has an input, an expected behaviour, 
 - `evals/cases.yaml`: the cases. Change an expected answer here if you disagree with it.
 - `.venv\Scripts\python -m evals.run`: run them all (about 5 minutes on the free Gemini plan). Nothing is sent or booked.
 - `.venv\Scripts\python -m evals.run RPL SAF-01`: run only some.
+- On the public link, contact emails are shortened. Set `OWNER_CODE` (8 characters or more) in Railway, then click **Show full emails** and type it to see them in your own browser.
 - The Evals page (`/evals`) shows the last results. One critical failure means: do not ship.
 
 ## Claude

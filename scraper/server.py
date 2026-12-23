@@ -1,4 +1,6 @@
 """The dashboard's web server: python -m scraper.server, then open http://localhost:8765"""
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -467,7 +469,7 @@ class Cases:
 
 PUBLIC_HOST = (os.environ.get("RAILWAY_PUBLIC_DOMAIN") or os.environ.get("PUBLIC_HOST") or "").lower()
 # On a public link anyone can press the buttons, so each kind of work has an hourly limit
-HOURLY = {"/api/run": 6, "/api/draft": 30, "/api/send": 20, "/api/score": 30, "/api/reply": 0, "/api/inbox": 60, "/api/answer": 20}
+HOURLY = {"/api/run": 6, "/api/draft": 30, "/api/send": 20, "/api/score": 30, "/api/reply": 0, "/api/inbox": 60, "/api/answer": 20, "/api/unlock": 20}
 
 
 class Limits:
@@ -514,13 +516,37 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
         return [{**x, "evidence": [{**e, "points": points(e["key"], {e["key"]: e}, icp), "label": names.get(e["key"], e["key"])}
                                    for e in x["evidence"]]} for x in store.leads()]
 
+    def owner_pass():
+        """What the browser keeps after the right code: made from the code, so a new code locks every browser again."""
+        code = cases.env().get("OWNER_CODE") or ""
+        return hmac.new(code.encode(), b"owner", hashlib.sha256).hexdigest() if len(code) >= 8 else ""
+
     class Handler(BaseHTTPRequestHandler):
-        def reply(self, status, body, kind="application/json"):
-            data = body if isinstance(body, bytes) else json.dumps(for_public(body) if public else body).encode()
+        def is_owner(self):
+            """On the public link, only a browser that gave OWNER_CODE sees full email addresses."""
+            kept, right = re.search(r"(?:^|;\s*)owner=([0-9a-f]{64})(?:;|$)", self.headers.get("Cookie") or ""), owner_pass()
+            return bool(kept and right) and hmac.compare_digest(kept[1], right)
+
+        def unlock(self, raw):
+            right = cases.env().get("OWNER_CODE") or ""
+            try:
+                code = str(json.loads(raw).get("code") or "").strip()
+            except (ValueError, AttributeError):
+                code = ""
+            if not owner_pass():
+                return self.reply(400, {"error": "No code is set yet. Add OWNER_CODE (8 characters or more) in Railway's variables."})
+            if not hmac.compare_digest(code.encode(), right.encode()):
+                return self.reply(403, {"error": "That code is not right."})
+            self.reply(200, {"owner": True}, cookie=f"owner={owner_pass()}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict")
+
+        def reply(self, status, body, kind="application/json", cookie=""):
+            data = body if isinstance(body, bytes) else json.dumps(for_public(body) if public and not self.is_owner() else body).encode()
             self.send_response(status)
             self.send_header("Content-Type", f"{kind}; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            if cookie:
+                self.send_header("Set-Cookie", cookie)
             self.end_headers()
             self.wfile.write(data)
 
@@ -552,7 +578,7 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
             elif path == "/api/costs":
                 self.reply(200, {**costs.summary(store), "hunter": credits.left(cases.env().get("HUNTER_API_KEY"))})
             elif path == "/api/results":
-                self.reply(200, {**cases.results(), "public": bool(public)})
+                self.reply(200, {**cases.results(), "public": bool(public), "owner": not public or self.is_owner()})
             else:
                 self.reply(404, {"error": "Not found."})
 
@@ -567,6 +593,8 @@ def make_handler(store, runner, mail=None, cases=None, public=PUBLIC_HOST, limit
             if public and self.path in HOURLY and not limits.allow(self.path):
                 return self.reply(429, {"error": "This public demo has reached its hourly limit for that. Try again later."
                                         if HOURLY[self.path] else "Replies are read from Gmail here, not pasted."})
+            if self.path == "/api/unlock":
+                return self.unlock(raw)
             apps = {"/api/draft": (mail, "draft"), "/api/reject": (mail, "reject"), "/api/send": (mail, "send"),
                     "/api/score": (mail, "score"), "/api/case": (cases, "start"), "/api/reply": (cases, "reply"),
                     "/api/close": (cases, "close"), "/api/inbox": (cases, "inbox"), "/api/answer": (cases, "answer")}

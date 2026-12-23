@@ -1440,6 +1440,26 @@ class PublicLink(Api):
         self.assertGreaterEqual(sum(e["points"] for e in lead["evidence"]), 50)
         self.assertEqual(self.call("/api/leads", headers={**self.host, "Host": "evil.com"})[0], 403)
 
+    def test_only_the_owners_code_shows_full_addresses(self):
+        env, cookie = {**Emails.env, "OWNER_CODE": ""}, "owner=" + "0" * 64
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.store, None, cases=Cases(self.store, lambda: env), public="demo.up.railway.app"))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.base = f"http://127.0.0.1:{server.server_port}"
+        sees = lambda c: b"sec@fitco.com" in self.call("/api/leads", headers={**self.host, "Cookie": c})[1]
+        self.assertEqual((self.call("/api/unlock", {"code": ""}, self.host)[0], sees(cookie)), (400, False))    # no code set: always hidden
+        env["OWNER_CODE"] = "a-long-code"
+        self.assertEqual((self.call("/api/unlock", {"code": "wrong"}, self.host)[0], sees(cookie), sees("")), (403, False, False))
+        request = urllib.request.Request(self.base + "/api/unlock", b'{"code": "a-long-code"}', self.host)
+        with urllib.request.urlopen(request, timeout=5) as r:
+            given = r.headers["Set-Cookie"]
+        self.assertIn("HttpOnly; Secure; SameSite=Strict", given)
+        self.assertNotIn("a-long-code", given)
+        self.assertTrue(sees(given.split(";")[0]))
+        env["OWNER_CODE"] = "another-code"                                  # a new code locks every browser again
+        self.assertFalse(sees(given.split(";")[0]))
+
     def test_hourly_limits(self):
         self.assertNotEqual(self.call("/api/draft", {"domain": "none"}, self.host)[0], 429)
         self.assertEqual(self.call("/api/draft", {"domain": "none"}, self.host)[0], 429)
