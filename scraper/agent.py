@@ -18,7 +18,7 @@ from langgraph.graph import END, START, StateGraph
 
 from .extract import GeminiError, normalise
 from .failures import Permanent, Refused, Transient
-from .mail import MailError, ask_gemini, load_email_rules, sign_off
+from .mail import MailError, ask_gemini, reply_facts, sign_off
 from .rules import ROOT
 from .schedule import FORMAT, Calendar, CalendarError, load_calendar, local_now, next_days, parse_time
 
@@ -38,7 +38,7 @@ PARAMS = {
     "follow_up_after_no": {"answer": TEXT("One or two short sentences: respond to the reason they gave, then why Sprinto could "
                                           "still matter to them. A short overview of Sprinto follows, so do not list its features. Use only the Sprinto facts. No greeting, no "
                                           "question, no offer of an overview or a call, no sign-off: the code adds those.")},
-    "reply_and_ask": {"answer": TEXT("One or two short sentences that respond to what they wrote, in plain words. Use only the "
+    "reply_and_ask": {"answer": TEXT("One to three short sentences, at most 60 words, that answer each thing they asked, in plain words. Use only the "
                                      "Sprinto facts given. Do not greet, sign off, or ask a question: the code adds the "
                                      "greeting, the question about a call, and the sign-off.")},
     "check_calendar": {"date": TEXT("The date and time to check, written YYYY-MM-DDTHH:MM in the calendar's local "
@@ -495,10 +495,11 @@ class ReplyAgent:
                 "turn our times down without giving another.\n"
                 "summary: one plain sentence on what the reply says.\n"
                 "cannot_answer: we know only these facts about Sprinto:\n"
-                + "\n".join(f"- {f}" for f in load_email_rules()["sprinto_facts"]) + "\n"
+                + "\n".join(f"- {f}" for f in reply_facts()) + "\n"
                 "If the reply asks for, or depends on, anything these facts do not cover, write what it is in a few words: a price, "
                 "discount, contract, promise, named customer, document, feature, integration, timeline, or anything else we would "
-                "have to look up or decide. Also fill it in when a person wrote something you cannot make sense of or that "
+                "have to look up or decide. Never write down a question the facts do answer, even if only in general terms: "
+                "the sizes of our customers, for example, answer whether we work with teams their size. If only part of the reply is not covered, write only that part. Also fill it in when a person wrote something you cannot make sense of or that "
                 "is not about our offer. Leave it empty when the facts are enough for a short honest answer (including 'tell me more' or how "
                 "it differs from doing it by hand), when it is only about whether or when to talk, when they simply decline or put "
                 "it off, and for automatic replies.\n"
@@ -684,7 +685,7 @@ class ReplyAgent:
         checks = [e for e in state["log"] if e.get("tool") == "check_calendar" and e["outcome"] == "ok"]
         free = [e["args"]["date"] for e in checks if e["result"] == "free"]
         busy = [e["args"]["date"] for e in checks if e["result"] != "free"]
-        facts = load_email_rules()["sprinto_facts"]
+        facts = reply_facts()
         return (
             "You are the scheduling agent for Sprinto's cold outreach. A prospect has replied to our email. You act only by "
             "calling one tool. Your code runs it and shows you what happened. Choose the next tool.\n\n"
@@ -704,6 +705,10 @@ class ReplyAgent:
             f"What you have done so far for this reply:\n{done}\n"
             f"Times you have checked and found free: {', '.join(free) or 'none'}.\n"
             f"Times you have checked and found busy: {', '.join(busy) or 'none'}.\n\n"
+            "How to answer: answer every question the facts cover, directly and first. If they ask about teams their size, give the team "
+            "sizes in the facts; never claim to know how big their team is. Call a time an estimate, never a promise. Never name a "
+            "customer. Say no more than each fact says: never join two facts into a new claim, never turn one customer's example into "
+            "what is usual, and never repeat what they told you about themselves as if it were true of our customers.\n"
             "How to work:\n"
             "- Not interested, for the first time, and they did not ask to stop: follow_up_after_no. Answer their reason "
             "kindly and give one thing Sprinto does that could matter to them.\n"

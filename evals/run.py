@@ -257,7 +257,7 @@ def reply(case, models):
     if case.get("judge"):
         if not text:
             return got + ". No email was sent, so nothing was claimed"
-        facts = "\n".join(mail.load_email_rules()["sprinto_facts"])
+        facts = "\n".join(mail.reply_facts())
         got += ". " + models.judge(case["judge"], text, facts)
     return got
 

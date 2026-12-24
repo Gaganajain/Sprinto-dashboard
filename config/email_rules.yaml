@@ -14,6 +14,30 @@ sprinto_facts:
   - It covers SOC 2, ISO 27001, HIPAA, GDPR and other frameworks.
   - More than 4,000 customers use it.
 
+# More facts, used only when the agent answers a reply. The first email never uses them, so it stays short.
+# Add a line here when prospects keep asking something the agent has to check. Only write what is true: the agent will say it.
+# Source: sprinto.com, docs.sprinto.com and trust.sprinto.com, 24 December 2026.
+reply_facts:
+  # What it involves on their side
+  - "Setup: the team connects the tools it already uses, such as its cloud, code and login systems. Sprinto then shows what is in place and what is left to do."
+  - A Sprinto specialist works with the team from onboarding through the first audit.
+  - "Work on the customer's side: usually one person leads it. The team still decides the scope, approves policies, makes any fixes to its own systems and completes security training."
+  - At one customer, the person leading it spent four to six hours a week on it during setup. That is one example, not the usual time.
+  # Teams their size
+  - Sprinto has customers with 11 to 50 people and customers with 51 to 200 people, as well as larger ones.
+  # How long it takes
+  - "As a rough estimate, a first SOC 2 Type 1 report takes about five to nine weeks from kickoff."
+  - "As a rough estimate, a first SOC 2 Type 2 report takes about four to six months, including a three-month observation period, if basics such as two-step login and written policies are in place."
+  # Tools and access
+  - Sprinto connects to AWS, Google Cloud, Azure, Okta, Google Workspace, GitHub and many other tools.
+  - Its access to AWS, Google Workspace, GitHub and Okta is read-only.
+  # The audit
+  - Sprinto does not do the audit itself. An independent auditor does. Customers can choose one from Sprinto's partners or bring their own.
+  # Other common questions
+  - Work done for one framework is reused for others, so adding ISO 27001 after SOC 2 does not start from zero.
+  - Sprinto's AI can draft answers to security questionnaires from the company's own policies and documents. A person accepts or rejects each answer.
+  - Sprinto itself is SOC 2 and ISO 27001 compliant.
+
 # Fixed rules. Gemini gets these every time, and past decisions can never change them.
 # The code puts the email together: "Hi <first name>," then the three parts, then the sign-off above.
 writing_rules:

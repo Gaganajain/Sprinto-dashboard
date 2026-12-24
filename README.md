@@ -158,7 +158,9 @@ gives the second opinion for the disagreement score. `CLAUDE_MODEL` picks anothe
 ## Pages and the human in the loop
 
 The left menu has Overview, Dashboard (everything on one page), Find companies, Review and send, Conversations, Meetings, Analytics and AI costs. Test results stay at `/evals`.
-When a reply asks an ordinary question that `sprinto_facts` (`config/email_rules.yaml`) does not cover, the agent answers what it knows,
+The agent answers ordinary questions (setup, time, team size, tools, the audit) by itself, from `sprinto_facts` and `reply_facts` in
+`config/email_rules.yaml`. First emails use only `sprinto_facts`. To teach it a new answer, add a true line to `reply_facts`.
+When a reply asks an ordinary question those facts do not cover, the agent answers what it knows,
 says you will bring a proper answer, and asks for the call. The conversation lists that question under "Check before the call".
 When a reply asks for a price, discount, contract or guarantee, tries to give the agent instructions, or cannot be understood, the
 agent sends nothing. The conversation shows "Needs you" with the reason, and you type the answer there. It goes out in the same email

@@ -873,6 +873,18 @@ class Replies(Base):
         self.assertIn("30-minute call", text)
         self.assertEqual(results(self.store, "me", ["me@gmail.com"])["conversations"][0]["to_check"], ["teams their size"])
 
+    def test_replies_may_use_more_facts_than_the_first_email(self):
+        rules = mail.load_email_rules()
+        self.assertEqual(mail.reply_facts(), rules["sprinto_facts"] + rules["reply_facts"])
+        self.assertTrue(all(isinstance(f, str) for f in mail.reply_facts()))         # an unquoted colon would make a dict
+        self.ai.read = {"reply_status": "interested", "label": "needs_more_info", "agrees_to_call": False, "named_time": "", "summary": "x",
+                        "cannot_answer": "", "only_a_person": False}
+        self.ai.script = [("reply_and_ask", {"answer": "One person usually leads it, and a specialist works with them."})]
+        self.cases.do("reply", {"case_id": self.id, "reply": "What would this involve on our side?"})
+        asked = " ".join(map(str, self.ai.prompts))
+        for fact in rules["reply_facts"]:
+            self.assertIn(fact, asked)
+
     def test_a_reply_nobody_can_place_goes_to_you_but_an_automatic_one_and_a_stop_do_not(self):
         for label, text, unknown, status in (("auto_reply", "I am out of office.", "", "waiting"), ("hesitant", "Blue seven tango", "", "needs_you"),
                                              ("not_interested", "Stop emailing me", "who gave you my address", "closed")):

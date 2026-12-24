@@ -35,6 +35,12 @@ def load_email_rules(path=ROOT / "config" / "email_rules.yaml"):
     return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
 
+def reply_facts():
+    """Everything the agent may say about Sprinto when it answers a reply. First emails use only sprinto_facts."""
+    rules = load_email_rules()
+    return [*rules["sprinto_facts"], *rules.get("reply_facts", [])]
+
+
 def facts_about(lead):
     lines = [f"Company: {lead['name']} ({lead['domain']})"]
     if lead.get("contact_name"):
