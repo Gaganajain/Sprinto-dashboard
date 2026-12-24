@@ -112,6 +112,7 @@ def results(store, sender, recipients):
                              "reason": last.get("label_reason") or last.get("summary", ""), "words": last.get("words", "")})
         conversations.append({"id": case["id"], "company": case["company"], "contact": lead.get("contact_name") or "",
                               "emails": len(chain), "status": case["status"], "chain": chain,
+                              "to_check": [e["to_check"] for e in case["events"] if e.get("to_check")],
                               "needs_you": case["reason"] or "The agent stopped here." if case["status"] in ("needs_you", "stopped") else "",
                               "label": LABEL_NAMES[label_of(last)] if last else "Waiting for a reply",
                               "key": label_of(last) if last else "waiting"})
